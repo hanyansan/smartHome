@@ -11,9 +11,15 @@ param([string]$LogPath)
   mDNS broadcast never reaches the LAN -> this PC cannot resolve the name -> the
   Xiaomi login flow always ends with "login error".
 
-  This script writes "<default-route IPv4>  homeassistant.local" into the hosts file.
-  Idempotent: skips when the correct record already exists, replaces a stale one.
-  Requires administrator rights (self-elevates).
+  This script ensures four records exist in the hosts file:
+      <default-route IPv4>   homeassistant.local
+      <default-route IPv4>   host.docker.internal
+      <default-route IPv4>   gateway.docker.internal
+      127.0.0.1              kubernetes.docker.internal
+  The last three are the ones Docker Desktop normally injects; a careless manual
+  rewrite of hosts wipes them (happened on 2026-12-08), so this script puts them
+  back. Idempotent: existing correct records are left untouched, stale ones are
+  replaced, missing ones are appended. Requires administrator rights (self-elevates).
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File tools\add_ha_local_hosts.ps1
@@ -76,32 +82,108 @@ try {
     Say ("WARNING: {0} failed ({1}) - is the HA container running?" -f $urlOnIp, $_.Exception.Message)
 }
 
-# --- edit hosts -------------------------------------------------------------
+# --- records to ensure ------------------------------------------------------
 if (-not (Test-Path -LiteralPath $HostsPath)) { Say ("hosts file not found: {0}" -f $HostsPath); exit 1 }
-
-$backup = "$HostsPath.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-Copy-Item -LiteralPath $HostsPath -Destination $backup -Force
-Say ("hosts backed up to {0}" -f (Split-Path -Leaf $backup))
+# Docker Desktop normally injects records 2-4 below; a careless edit that
+# rewrites the whole file wipes them and breaks "host.docker.internal" lookups
+# on the host. This loop is idempotent: it only touches records that are wrong.
+$records = [ordered]@{
+    'homeassistant.local'        = $ip
+    'host.docker.internal'       = $ip
+    'gateway.docker.internal'    = $ip
+    'kubernetes.docker.internal' = '127.0.0.1'
+}
 
 $lines   = @(Get-Content -LiteralPath $HostsPath -Encoding ASCII)
-$desired = "$ip`t$Name"
-$pattern = "^\s*[0-9a-fA-F\.\:]+\s+$([regex]::Escape($Name))\s*$"
+$changed = $false
 
-$current = $lines | Where-Object { $_ -match $pattern } | Select-Object -First 1
-if ($current -and $current.Trim() -eq $desired) {
-    Say ("hosts already correct ({0}), nothing to do" -f $desired)
-} else {
+foreach ($hostName in $records.Keys) {
+    $want    = "{0}`t{1}" -f $records[$hostName], $hostName
+    $pattern = "^\s*[0-9a-fA-F\.\:]+\s+$([regex]::Escape($hostName))\s*$"
+    $current = $lines | Where-Object { $_ -match $pattern } | Select-Object -First 1
+
+    if ($current -and $current.Trim() -eq $want) {
+        Say ("ok      {0}" -f $want)
+        continue
+    }
+
     if ($current) {
-        Say ("replacing stale record [{0}] with [{1}]" -f $current.Trim(), $desired)
+        Say ("replace [{0}] -> [{1}]" -f $current.Trim(), $want)
         $lines = @($lines | Where-Object { $_ -notmatch $pattern })
     } else {
-        Say ("adding record [{0}]" -f $desired)
+        Say ("add     {0}" -f $want)
     }
+
     if ($lines.Count -gt 0 -and $lines[-1].Trim() -ne '') { $lines += '' }
-    $lines += $desired
-    Set-Content -LiteralPath $HostsPath -Value $lines -Encoding ASCII
+    $lines  += $want
+    $changed = $true
+}
+
+if ($changed) {
+    $backup = "$HostsPath.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+    Copy-Item -LiteralPath $HostsPath -Destination $backup -Force
+    Say ("hosts backed up to {0}" -f (Split-Path -Leaf $backup))
+
+    # Write to a temp file and replace atomically. A plain Set-Content opens the
+    # live file for write first, so a blocked write (AV/DLP lock on hosts) leaves
+    # it truncated - that actually happened on 2026-12-08, hosts became 0 bytes.
+    $tmp = "$HostsPath.tmp-write"
+    $body = ($lines -join "`r`n") + "`r`n"
+    $ok = $false
+    for ($i = 1; $i -le 3 -and -not $ok; $i++) {
+        try {
+            [System.IO.File]::WriteAllText($tmp, $body, [System.Text.Encoding]::ASCII)
+            Move-Item -LiteralPath $tmp -Destination $HostsPath -Force -ErrorAction Stop
+            $ok = $true
+        } catch {
+            Say ("write attempt {0} failed: {1}" -f $i, $_.Exception.Message)
+            Start-Sleep -Milliseconds 600
+        }
+    }
+    if (-not $ok) { Say 'FATAL: cannot write hosts (antivirus lock?) - backup kept, nothing lost'; exit 1 }
+
     ipconfig /flushdns | Out-Null
     Say 'hosts written, DNS cache flushed'
+
+    $readback = @(Get-Content -LiteralPath $HostsPath -Encoding ASCII)
+    foreach ($hostName in $records.Keys) {
+        $want = "{0}`t{1}" -f $records[$hostName], $hostName
+        if ($readback -contains $want) {
+            Say ("verify ok  {0}" -f $want)
+        } else {
+            Say ("verify FAIL missing {0}" -f $want)
+        }
+    }
+} else {
+    Say 'hosts already correct, nothing to do'
+}
+
+# --- proxy bypass -----------------------------------------------------------
+# WinINET only treats "<local>" as bare host names, so "homeassistant.local"
+# (it has a dot) is still sent to the system proxy - Clash answers 502 and the
+# Xiaomi OAuth callback breaks. Add explicit bypass entries for *.local.
+$proxyKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+$pset     = Get-ItemProperty -Path $proxyKey -ErrorAction SilentlyContinue
+if ($pset -and $pset.ProxyEnable -eq 1 -and $pset.ProxyServer) {
+    $ov      = [string]$pset.ProxyOverride
+    $items   = @($ov -split ';' | Where-Object { $_ -ne '' })
+    $missing = @(@('*.local', 'homeassistant.local') | Where-Object { $items -notcontains $_ })
+    if ($missing.Count -gt 0) {
+        $new = (@($items) + $missing) -join ';'
+        Set-ItemProperty -Path $proxyKey -Name ProxyOverride -Value $new -ErrorAction Stop
+        Say ("proxy bypass extended: {0}" -f ($missing -join ', '))
+        Add-Type -Namespace Win -Name INet -MemberDefinition @'
+[DllImport("wininet.dll", SetLastError = true)]
+public static extern bool InternetSetOption(IntPtr hInternet, int dwOption, IntPtr lpBuffer, int dwBufferLength);
+'@ -ErrorAction SilentlyContinue
+        [void][Win.INet]::InternetSetOption([IntPtr]::Zero, 39, [IntPtr]::Zero, 0)  # SETTINGS_CHANGED
+        [void][Win.INet]::InternetSetOption([IntPtr]::Zero, 37, [IntPtr]::Zero, 0)  # REFRESH
+        Say 'WinINET settings refreshed'
+    } else {
+        Say 'proxy bypass already covers *.local'
+    }
+} else {
+    Say 'system proxy disabled - nothing to bypass'
 }
 
 # --- verify -----------------------------------------------------------------

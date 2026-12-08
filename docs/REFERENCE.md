@@ -23,6 +23,8 @@
 |---|---|
 | Windows | Windows 11 Pro 26H2（`10.0.26300.9818`），主机名 `DESKTOP-GDULQ8U`，用户 `hanya`（本地管理员） |
 | 网卡 / IP | Ethernet `192.168.31.212`（2.5 Gbps 有线，Wi-Fi 未连接），网关 `192.168.31.1`（小米路由器） |
+| 系统代理 | Clash `127.0.0.1:7897`（`ProxyEnable=1`）。`ProxyOverride` 已补 **`*.local`** —— Windows 的 `<local>` **不匹配带点**的主机名，不补的话 `http://homeassistant.local:8123/` 会被送进代理返回 **502**（走 IP 是 200）。`tools\add_ha_local_hosts.ps1` 会自动维护这条旁路 |
+| hosts | `tools\add_ha_local_hosts.ps1`（自提权、幂等、写完回读）维护 4 条：`homeassistant.local` + Docker Desktop 的 `host.docker.internal` / `gateway.docker.internal` / `kubernetes.docker.internal`。**不要用 `Set-Content` 重写整个 hosts**：Defender 锁文件时写入失败会把 hosts 截成 **0 字节**（2026-12-08 事故，已修复） |
 | **Docker** | 原状态 ❌ 不存在（已卸载）。**2026-12-08 22:14 已重装 Docker Desktop 4.102.0 + docker CLI 29.10.1** |
 | WSL | 原状态 ❌ 未启用。2026-12-08 22:11 用 DISM 启用 `Microsoft-Windows-Subsystem-Linux` + `VirtualMachinePlatform` 并重启 → 但**启用可选功能 ≠ 有 WSL2 引擎**：`wsl.exe` 仍是"桩"，报 `must be updated to the latest version`。`wsl --update`（Store）与 `winget install Microsoft.WSL` 在本机都会**无网络、无 CPU 地永久挂死**。最终方案：`tools\update_wsl.ps1` 从 GitHub 下官方 MSI（`wsl.3.0.5.0.x64.msi`，350 MB）→ `msiexec /qn` 安装 |
 | Hyper-V | ✅ 完整运行（`vmms`=Running/Automatic、`vmcompute`=Running、`vEthernet (Default Switch)`=Up） |

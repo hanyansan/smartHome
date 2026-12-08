@@ -89,7 +89,11 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 
 ## P4 结构与安全收尾
 
-- `firmware\voice-snr991x\key.json` 吊销并移出工程（已 gitignore，仍需轮换）
+- ✅ `firmware\voice-snr991x\key.json` 已确认吊销（2026-12-08 调 DeepSeek `/user/balance` 返回 **401**；
+  文件从未入库，`.gitignore` 的 `**/key.json` 继续挡着）
+- ✅ 2026-12-08 磁盘清理：删厂商压缩包 **938.3 MB** + `%TEMP%\wsl.3.0.5.0.x64.msi` **350.8 MB**
+  + `%TEMP%` 里的 VS Code 更新包/VC_redist/.NET runtime/VLC 安装包 **396.4 MB** = 约 **1.69 GB**；
+  `C:\ProgramData\Package Cache`（425 MB dotnet/EA app MSI）**故意保留**——删了对应软件的修复/卸载会坏
 - ✅ 2026-12-08 已删除两个厂商原始压缩包（657 MB `中文语音识别开发.rar` + 281 MB
   `新纳捷科技语音识别开发平台V2.3.0.7z`，共 938 MB）：解压内容与 `sdk\SnanerSpeechTools\`
   逐路径比对一致（746 / 5973 条，0 条真实缺失），且磁盘 `vr.bin` 比包内新
@@ -112,4 +116,6 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 |---|---|
 | 2026-12-08 | 删 `docker-compose.yml.bak`、`PROJECT_OVERVIEW.md`、`logs\` 下 6 个一次性安装日志、`voice-bridge.log`、`home-assistant.log.fault`；修 `REFERENCE.md` 过期行（host 网络 / 待重新登录）；`start.bat` 去掉乱码中文并指向 `boot_ha.ps1` |
 | 2026-12-08 | 删厂商原始压缩包 `firmware\voice-snr991x\中文语音识别开发.rar`(657 MB) 与 `sdk\新纳捷科技语音识别开发平台V2.3.0.7z`(281 MB)，共 **938 MB**（解压内容已在 `sdk\` 且更新）；同步修正 `ARCHITECTURE` 迁移表、`VOICE_MODULE_GUIDE §7`、本节 P4 里 688 MB / 295 MB 的错误体积 |
+| 2026-12-08 | 全盘清理安装包残留：`%TEMP%\wsl.3.0.5.0.x64.msi`(350.8 MB)、VS Code 自更新包(269.9)、VC_redist(24.4)、.NET desktop runtime(57.9)、VLC 安装包(44.1)、WSL `swap.vhdx`(36.0)、`pdfcheck\`(3.3)、`probe.part`(2.4)、`jusched.log` 等共 **789.9 MB**；**故意保留** `ProgramData\Package Cache`(425 MB，删了对应软件的修复/卸载会坏)、`Downloads\dsh-latest-windows-x64.exe`(276 MB，程序已装、 installer 待用户定)、两个被进程锁住的 `.tmp`；DeepSeek key 复验 **401 已吊销**；对远端 51 个文本文件做敏感扫描，密钥/JWT/WiFi 密码/家庭经纬度 **0** 命中 |
+| 2026-12-08 | 修 hosts 回归：早前一次"整文件重写"抹掉了 Docker Desktop 的 3 条记录，且 `Set-Content` 被 Defender 锁、**hosts 被截成 0 字节**；`tools\add_ha_local_hosts.ps1` 改为「先备份 → 写 `.tmp-write` → 原子 `Move-Item` → 回读校验」，并把 4 条记录 + 代理旁路 `*.local` 一起维护（`<local>` 不匹配带点域名，`homeassistant.local:8123` 曾 502）。修完实测 hosts 1099 B / 4 条、`http://homeassistant.local:8123/` = **200** |
 | 2026-12-08 | 装 **Git for Windows 2.56.1**（新增 `tools\install_git.ps1`：GitHub 直下 71.8 MB → Inno `/VERYSILENT`，提权 18 秒装完）；`git init -b main` + 首次提交 **`725403d`**（152 文件 / 61317 行；身份 `hanyansan <hanyansan126@126.com>` 仅局部配置）；盘点 Docker 安装遗留：`docker system df` 可回收 **0 B**、无 `.dmp`/残留安装包，清掉 `%TEMP%` 的 Git 安装包与 3 个空目录 |

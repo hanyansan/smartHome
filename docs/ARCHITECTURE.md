@@ -224,11 +224,22 @@ C 只在 A/B 都不满足时考虑。
    - 日志与备份：`logs/`、`*.log`、`backups/`
    - Python：`__pycache__/`、`*.pyc`、`.venv/`
 
-2. 真实密钥处理：`firmware\voice-snr991x\key.json` 里是**已暴露的 DeepSeek 密钥**，建议到
-   platform.deepseek.com 吊销重建；桥程序需要令牌时用环境变量
-   `HA_TOKEN` 覆盖 `config.json`，不要把长期令牌写进入库文件。
+2. 真实密钥处理：`firmware\voice-snr991x\key.json` 里曾是**已暴露的 DeepSeek 密钥** ——
+   ✅ 2026-12-08 用该密钥调 `api.deepseek.com/user/balance` 返回 **401 Unauthorized**，
+   确认已吊销（文件保留作 SDK 示例，`.gitignore` 用 `**/key.json` 挡住，从未入库）。
+   桥程序需要 HA 令牌时用环境变量 `HA_TOKEN` 覆盖 `config.json`，不要把长期令牌写进入库文件。
    `.gitignore` 已用 `**/key.json` 把它挡在仓库外。
 
+3. **`homeassistant.local` 依赖的两处本机设置**（2026-12-08 踩过坑，`tools\add_ha_local_hosts.ps1`
+   一次性搞定：幂等、自提权、写完回读校验）：
+   - **hosts 4 条记录**：`homeassistant.local` + Docker Desktop 的 `host.docker.internal` /
+     `gateway.docker.internal` / `kubernetes.docker.internal`。后三条曾被"整文件重写"抹掉过，
+     脚本现在一起补齐。**别再用 `Set-Content` 直接重写整个 hosts**：Defender 会锁 hosts，
+     写入失败时文件已被截断 —— 实测把 hosts 写成了 **0 字节**；脚本改成"先备份 → 写 `.tmp-write`
+     → `Move-Item -Force` 原子替换"，失败可重试且原件不丢。
+   - **系统代理旁路加 `*.local`**：Windows 的 `<local>` 只匹配**不带点**的主机名，
+     `homeassistant.local` 带点仍会发给 Clash（`127.0.0.1:7897`）→ 返回 **502**，OAuth 回调必挂。
+     症状特征：走 IP `http://192.168.31.212:8123/` 是 200，走域名就是 502 → 就是代理问题。
 
 ## 8. 关键问题清单（2026-12-08 更新）
 
