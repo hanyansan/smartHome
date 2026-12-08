@@ -97,8 +97,11 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 - ✅ Git 已装（`tools\install_git.ps1` → 2.56.1）、`git init -b main`、首次提交 **`725403d`** 完成
   （2026-12-08，152 文件 / 61317 行 / 4.79 MB；身份 `hanyansan <hanyansan126@126.com>` 写在仓库**局部**配置）。
   敏感项实测 0 个入库（`.storage`/`key.json`/`sdk/`/`*.bin`/`logs/`）
-- 远端待配：GitHub 建**空**仓库 → `git remote add origin …` → 认证二选一
-  （SSH key：本机 `~/.ssh` 目前为空；或 HTTPS + PAT）→ `git push -u origin main`
+- ✅ 远端已接 GitHub（2026-12-08）：`git remote add origin git@github.com:hanyansan/smartHome.git`，
+  推上 `main` 的 `76df799`（152 文件 / 远端核对敏感项全 0）。认证用 **SSH ed25519**
+  （`C:\Users\hanya\.ssh\id_ed25519`，无口令、注释为邮箱），并在 `~/.ssh/config` 里把 `github.com`
+  指向 **`ssh.github.com:443`** —— 实测**国内 22 端口连不上、443 通**。
+  HTTPS + GCM 那条路在本机走不通：从非交互 shell 启动时登录窗口不渲染，git 会回落到控制台让你输密码
 - ✅ `PROJECT_OVERVIEW.md` 已于 2026-12-08 合并进 `docs\REFERENCE.md` §8 后删除（文档从 7 份收敛到 5 份）
 - ✅ `config\themes` 空目录已补（含 `.gitkeep`），满足 `configuration.yaml` 的 `!include_dir_merge_named themes`
 - 关注 Xiaomi 集成 2027.5.0 的实体域变化，届时只需改 `scripts.yaml`
