@@ -14,7 +14,7 @@
 | HA 能启动 | `powershell -ExecutionPolicy Bypass -File tools\boot_ha.ps1`（自动起 Clash + Docker + 容器） | `http://localhost:8123` 打开 |
 | HA 版本 | 容器内 `.HA_VERSION` | `2026.7.4` |
 | 灯在线 | 概览里看客厅灯 | 不是 `unavailable` |
-| 长期令牌 | HA → 用户 → 安全 → 长期访问令牌 | 已 `setx HA_TOKEN "..."` |
+| 长期令牌 | HA → 用户 → 安全 → 长期访问令牌 | ✅ 已 `setx HA_TOKEN "..."`（2026-12-08 验证：probe 拿到 32 个灯） |
 | Python | `py --version` | 3.14.x |
 
 > 2026-12-08 现状：HA `2026.7.4` 已跑通，小米集成重新登录后 32 个灯全部注册
@@ -109,6 +109,11 @@ py d:\projects\smarthome\tools\ha_state_watch.py --match voice
 
 ### S1. 设置 HA_TOKEN 并验证执行链路（不需要硬件）
 
+✅ **2026-12-08 23:54 已完成**：`setx HA_TOKEN "..."` 写进**用户级**环境变量（183 字符 JWT），
+`py bridge.py --probe` 输出 **`共 32 个 light 实体`**、exit 0（验收输出存档 `logs\probe-32lights.txt`）。
+`config.json` 里的 `ha.token` 仍是占位符 `PUT_...`，真令牌只活在环境变量里 —— **保持这样，别写回文件**
+（`bridge.py` 优先读 `HA_TOKEN`，占位符会被它拦下并提示）。
+
 ```powershell
 setx HA_TOKEN "eyJ..."          # 建令牌后执行一次，重开终端生效
 cd d:\projects\smarthome\services\voice-bridge
@@ -116,6 +121,10 @@ py bridge.py --probe                    # 应列出 32 个 light 实体
 py bridge.py --selftest 11 --dry-run    # 只打印动作
 py bridge.py --selftest 11              # 真调用 script.voice_light_all_bright
 ```
+
+> **中文乱码**：`run-bridge.bat` 里已有 `chcp 65001`，双击它启动显示正常；
+> 若直接在 GBK 控制台敲 `py bridge.py`，先 `$env:PYTHONIOENCODING = 'utf-8'`（PowerShell）
+> 或 `set PYTHONIOENCODING=utf-8`（cmd），否则中文会变成 `鍏?32 涓?` 这种乱码。
 
 若 `script.voice_light_all_bright` 返回 404：HA 还没加载新 `scripts.yaml`
 → 开发者工具 → YAML → 重新加载脚本。

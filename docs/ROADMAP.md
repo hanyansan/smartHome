@@ -41,7 +41,9 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 
 ## P1 让语音真的控灯（下一步，等设备通电）
 
-前置：设备通电 + 配网 + HA 启动。详细步骤见 `docs\VOICE_TEST_PLAN.md` 的 W1–W5。
+前置：设备通电 + 配网。**其余全通了**（HA 启动、长期令牌、REST 控制链路
+✅ 2026-12-08 23:54 实测：`bridge.py --probe` 拿到 **32 个 light 实体**，见 `docs\VOICE_TEST_PLAN.md` S1）。
+详细步骤见 `docs\VOICE_TEST_PLAN.md` 的 W1–W5。
 
 场景前提（2026-12-08 确认）：**回家开电脑 → 在书房用这个装置**；HA 也在这台 PC 上。
 所以重点是把**书房**口令做实，模糊的"开灯/关灯"留给客厅小米助手。
