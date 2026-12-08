@@ -211,9 +211,10 @@ C 只在 A/B 都不满足时考虑。
 
 ## 7. 安全与版本管理
 
-1. **仓库已于 2026-12-08 初始化**：`git init -b main`（Git 2.56.1，用 `tools\install_git.ps1` 装的），
-   首次提交见 `ROADMAP.md` P4。**只用根目录那一份 `.gitignore`**（已经写好），不要在这里再抄一份——两份必然漂移。
-   初始化后实测：会入库 **152 个文件 / 4.79 MB**，`.storage`、`key.json`、`sdk/`、`*.bin`、`logs/`、`themes/`（除 `.gitkeep`）全为 0 个。
+1. **仓库已于 2026-12-08 初始化并完成首次提交**：`git init -b main` + 提交 `725403d`
+   （Git 2.56.1，用 `tools\install_git.ps1` 装的；身份 `hanyansan <hanyansan126@126.com>` 只写在仓库局部配置）。
+   **只用根目录那一份 `.gitignore`**（已经写好），不要在这里再抄一份——两份必然漂移。
+   首次提交实测：入库 **152 个文件 / 61317 行 / 4.79 MB**，`.storage`、`key.json`、`sdk/`、`*.bin`、`logs/`、`themes/`（除 `.gitkeep`）全为 0 个。
    它挡住的类别：
 
    - HA 运行数据：`homeassistant/config/` 下的 `.storage/`、`*.db`、`*.log*`、`secrets.yaml`、`deps/`、`.cache/`、`tts/`、`.cloud/`

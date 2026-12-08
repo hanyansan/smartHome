@@ -92,9 +92,11 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
   `新纳捷科技语音识别开发平台V2.3.0.7z`，共 938 MB）：解压内容与 `sdk\SnanerSpeechTools\`
   逐路径比对一致（746 / 5973 条，0 条真实缺失），且磁盘 `vr.bin` 比包内新
   → `sdk\` 现在是厂商平台的唯一副本，勿删
-- ✅ Git 已装（`tools\install_git.ps1` → 2.56.1）并 `git init -b main`（2026-12-08）；
-  首次提交待办：配 `user.name` / `user.email` 后 `git add .`。实测会入库 152 个文件 / 4.79 MB，
-  `.storage`/`key.json`/`sdk/`/`*.bin`/`logs/` 均为 0 个
+- ✅ Git 已装（`tools\install_git.ps1` → 2.56.1）、`git init -b main`、首次提交 **`725403d`** 完成
+  （2026-12-08，152 文件 / 61317 行 / 4.79 MB；身份 `hanyansan <hanyansan126@126.com>` 写在仓库**局部**配置）。
+  敏感项实测 0 个入库（`.storage`/`key.json`/`sdk/`/`*.bin`/`logs/`）
+- 远端待配：GitHub 建**空**仓库 → `git remote add origin …` → 认证二选一
+  （SSH key：本机 `~/.ssh` 目前为空；或 HTTPS + PAT）→ `git push -u origin main`
 - ✅ `PROJECT_OVERVIEW.md` 已于 2026-12-08 合并进 `docs\REFERENCE.md` §8 后删除（文档从 7 份收敛到 5 份）
 - ✅ `config\themes` 空目录已补（含 `.gitkeep`），满足 `configuration.yaml` 的 `!include_dir_merge_named themes`
 - 关注 Xiaomi 集成 2027.5.0 的实体域变化，届时只需改 `scripts.yaml`
@@ -105,4 +107,4 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 |---|---|
 | 2026-12-08 | 删 `docker-compose.yml.bak`、`PROJECT_OVERVIEW.md`、`logs\` 下 6 个一次性安装日志、`voice-bridge.log`、`home-assistant.log.fault`；修 `REFERENCE.md` 过期行（host 网络 / 待重新登录）；`start.bat` 去掉乱码中文并指向 `boot_ha.ps1` |
 | 2026-12-08 | 删厂商原始压缩包 `firmware\voice-snr991x\中文语音识别开发.rar`(657 MB) 与 `sdk\新纳捷科技语音识别开发平台V2.3.0.7z`(281 MB)，共 **938 MB**（解压内容已在 `sdk\` 且更新）；同步修正 `ARCHITECTURE` 迁移表、`VOICE_MODULE_GUIDE §7`、本节 P4 里 688 MB / 295 MB 的错误体积 |
-| 2026-12-08 | 装 **Git for Windows 2.56.1**（新增 `tools\install_git.ps1`：GitHub 直下 71.8 MB → Inno `/VERYSILENT`，提权 18 秒装完）；`git init -b main`，实测 152 个文件 / 4.79 MB 待首次提交；盘点 Docker 安装遗留：`docker system df` 可回收 **0 B**、无 `.dmp`/残留安装包，清掉 `%TEMP%` 的 Git 安装包与 3 个空目录 |
+| 2026-12-08 | 装 **Git for Windows 2.56.1**（新增 `tools\install_git.ps1`：GitHub 直下 71.8 MB → Inno `/VERYSILENT`，提权 18 秒装完）；`git init -b main` + 首次提交 **`725403d`**（152 文件 / 61317 行；身份 `hanyansan <hanyansan126@126.com>` 仅局部配置）；盘点 Docker 安装遗留：`docker system df` 可回收 **0 B**、无 `.dmp`/残留安装包，清掉 `%TEMP%` 的 Git 安装包与 3 个空目录 |
