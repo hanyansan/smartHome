@@ -1,0 +1,85 @@
+===== PAGE 1 =====
+Home Assistant Voice
+Home Assistant
+配置调试电脑或者是笔记本电脑
+Wi-Fi 路由器
+⽹线
+192.168.X.1
+192.168.X.25
+192.168.X.26
+192.168.X.27
+Home Assistant Voice
+请确保所有设备连接到同一个路由器。
+请确保所有设备连接到同一个路由器。
+⽹线
+[图片] page01_img01.png
+[图片] page01_img02.png
+[图片] page01_img03.png
+
+===== PAGE 2 =====
+1>我们通过USB插头先给智能音箱通电 2>打开手机Wi-Fi，找到以"shengkong"开头的网络，并连接到它。
+如果未出现这个wifi，请耐心等待30秒左右.关闭wifi重新打开wifi搜索。
+3>选择与Home Assistant相同的无线网络Wi-Fi。
+Wi-Fi语音控制器设置指南
+提示 连接成功后这个shengkong开头的wifi会消失。
+提示 连接成功后这个shengkong开头的wifi会消失。
+[图片] page02_img01.png
+[图片] page02_img02.jpg
+[图片] page02_img03.jpg
+[图片] page02_img04.jpg
+[图片] page02_img05.jpg
+[图片] page02_img06.jpg
+
+===== PAGE 3 =====
+默认唤醒词
+小肚小肚
+小肚小肚
+Home Assistant 填加智能音箱步骤
+[图片] page03_img01.png
+[图片] page03_img02.png
+[图片] page03_img03.png
+[图片] page03_img04.png
+[图片] page03_img05.png
+
+===== PAGE 4 =====
+自定义唤醒词和控制语令步骤和方法
+http://jiafangxiaobai.com:8321/cnsoundsoftware.rar
+我们下载要需要的软件
+打开网址，然后地址栏中打开下面的网址
+双击唤醒词和语令
+可以修改
+打开程序后右上角选择对应的端口
+填加删除修改唤醒词  以及语令
+填加删除修改唤醒词
+[图片] page04_img01.png
+[图片] page04_img02.png
+[图片] page04_img03.png
+[图片] page04_img04.png
+
+===== PAGE 5 =====
+烧录失败，解决方法
+如果烧录出现下面的情况，音箱下面向右拨动按钮。
+[图片] page05_img01.png
+
+===== PAGE 6 =====
+语音控制，这里的值会发生变化，根
+据这个值设置自动化
+[图片] page06_img01.png
+[图片] page06_img02.png
+[图片] page06_img03.png
+[图片] page06_img04.png
+[图片] page06_img05.png
+[图片] page06_img06.png
+
+===== PAGE 7 =====
+每次语音控制值会变动。填写变动的值
+最终控制实体
+最终控制实体
+[图片] page07_img01.png
+[图片] page07_img02.png
+[图片] page07_img03.png
+[图片] page07_img04.png
+[图片] page07_img05.png
+[图片] page07_img06.png
+[图片] page07_img07.png
+[图片] page07_img08.png

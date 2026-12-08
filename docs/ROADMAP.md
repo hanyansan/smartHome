@@ -1,0 +1,108 @@
+# 路线图与验收标准
+
+结构设计见 `docs/ARCHITECTURE.md`，设备使用见 `docs/VOICE_MODULE_GUIDE.md`，
+测试步骤见 `docs/VOICE_TEST_PLAN.md`。
+
+## ✅ P0 已完成（2026-12-08）：摸清设备与结构
+
+- 读懂厂商说明书 PDF（截图逐张看过），确认设备是 **ESP8266(ESPHome) + SNR991X 双芯片**
+- 目录迁移：`语音识别\` → `firmware\voice-snr991x\{projects\cn, sdk, docs}`
+- 稳定层脚本：`homeassistant\config\scripts.yaml` 里 6 个 `script.voice_light_*`
+- 工具链：`tools\pdf_extract.py`（读说明书）、`tools\ha_state_watch.py`（学语音值）、
+  `tools\vmup_monitor.py`（抓串口帧）、`tools\lan_find_esphome.py` + `tools\port_scan.py`（找设备）
+- 备用桥：`services\voice-bridge\`（路线 S 用，暂不启动）
+
+## ✅ P0.5 已完成（2026-12-08 22:57）：恢复 HA 运行环境
+
+发现本机 **Docker Desktop 早已被卸载、WSL 未启用**，`start.bat` 完全不可用。实际踩了 6 个坑（前 5 个细节见 `docs/REFERENCE.md` §1.1 / §1.3，第 6 个见本节末尾"小米集成已恢复"）：
+
+- ✅ 启用 `Microsoft-Windows-Subsystem-Linux` + `VirtualMachinePlatform`（DISM）并重启 ——
+  但**启用可选功能不等于有 WSL2 引擎**，`wsl.exe` 仍是桩，报 `must be updated`
+- ✅ 重装 **Docker Desktop 4.102.0**（docker CLI 29.10.1）
+- ✅ `tools\update_wsl.ps1` 装 WSL2 引擎（3.0.5.0）：`wsl --update`（Store 路径）与
+  `winget install Microsoft.WSL` 在本机都会**永久挂死**（无网络无 CPU），改为下 GitHub 官方 MSI
+  （350 MB，6 段并行 + `copy /b` 拼接 + 字节数校验）+ `msiexec /qn`
+- ✅ 网络：本机直连 **Docker Hub 不通**、国际带宽仅 ~350 KB/s；开 **Clash Verge**
+  （`127.0.0.1:7897`）后 3.5 MB/s，并把代理写进 Docker Desktop 设置
+- ✅ 镜像源：`ghcr.nju.edu.cn` 返回 **502**，改回官方 `ghcr.io/home-assistant/home-assistant:stable`
+- ✅ 网络模式：`host` → `bridge` + `8123:8123`（Docker Desktop 的 host networking 要在 GUI 里
+  单独启用，重装后会重置；表现为容器内 8123 在听、Windows 访问不到）
+- ✅ 计划任务 `SmartHome-BootHA` 实跑 `LastTaskResult = 0`，`logs\boot.log` 记录
+  `Home Assistant is up: HTTP 200` → **开机自启已生效**
+
+验收 ✅：`docker ps` 有 `homeassistant` 容器，http://localhost:8123 返回 200。
+
+✅ **小米集成已恢复（2026-12-08 23:25，用户在 UI 里手动重新登录）**：564 个实体 / **32 个 light 全部注册成功**，
+`home-assistant.log` 里除一条会自愈的证书 ERROR 外无报错，也没有 `Error setting up entry Xiaomi`。
+这次踩到的第 6 个坑是「**登录成功也会失败**」：Docker Desktop 把容器**所有**出站流量在网络层转给
+`127.0.0.1:7897`，Clash 没运行时容器连裸 TLS 都握不上手（`Cannot connect to host ha.api.io.mi.com:443
+ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.ps1` 已改为**检测不到 7897 就自动
+拉起 Clash Verge**。完整时间线与自查命令见 `docs/REFERENCE.md` §1.3 / §1.4。
+
+## P1 让语音真的控灯（下一步，等设备通电）
+
+前置：设备通电 + 配网 + HA 启动。详细步骤见 `docs\VOICE_TEST_PLAN.md` 的 W1–W5。
+
+场景前提（2026-12-08 确认）：**回家开电脑 → 在书房用这个装置**；HA 也在这台 PC 上。
+所以重点是把**书房**口令做实，模糊的"开灯/关灯"留给客厅小米助手。
+
+验收：
+1. HA「设备与服务」里出现 `homeassistantvoice`（ESPHome），设备页能看到 6 个按钮 + `HA Voice String` 传感器
+2. 说「小肚小肚 → 最大音量」，`HA Voice String` 的值发生变化，且
+   `py tools\ha_state_watch.py --match voice` 能抓到真实取值
+3. 写一条自动化：值包含"最大亮度" → 调 `script.voice_light_all_bright`，客厅灯到 100%
+4. 实测值、真实实体 ID 记入 `docs\REFERENCE.md`
+5. ✅ **开机即用**：登录 Windows 后 20 秒内 HA 自动就绪（`tools\install_autostart.ps1`
+   已注册计划任务 `SmartHome-BootHA`，2026-12-08 实跑 `LastTaskResult=0`，
+   日志在 `logs\boot.log`；`boot_ha.ps1` 会先自动拉起 Clash Verge
+   （容器出站全部经过它，不拉起就一个灯都读不到，见 `REFERENCE.md` §1.3））
+
+若第 2 步发现固件没有"亮度/书房"类口令 → 转 P1'（唯一需要改固件的分支），
+此时"必须开 PC"已不是代价（见 `docs\ARCHITECTURE.md` 4.1）。
+
+## P1'（条件触发）改固件加口令：路线 S
+
+- 拨底部开关到右侧 → 进烧录模式（PDF 第 5 页："右拨动再烧录"）
+- 用 `firmware\voice-snr991x\sdk\SnanerSpeechTools\snaner-app.exe` 打开
+  `firmware\voice-snr991x\projects\cn\cn.sna`，确认/补全 12 条命令，生成并烧录
+- 烧完把开关拨回、重新上电；若 Wi-Fi 配置丢失就重新配网
+- 若串口同时输出 VMUP 帧，可用 `services\voice-bridge\` + `run-bridge.bat` 作为第二条链路
+
+验收：口头说"最大亮度"时，HA 里出现可识别的值，或 `script.voice_light_all_bright` 被调用。
+
+## P2 自动化完善与运维
+
+- 与客厅小米助手**分工**：模糊的"开灯/关灯"不做，专注书房 + 精确亮度/氛围灯/场景
+  （理由见 `docs\ARCHITECTURE.md` 4.1）
+- 语音→场景扩展：回家/离家/观影，写进 `automations.yaml` 而不是每次手点
+- 按实测结果把 `scripts.yaml` 里的 `entity_id: all` 收窄到明确灯具（否则会带上 2 个路由器指示灯）
+- 未映射的语音值写进日志（`system_log.write`），便于后续补口令
+- 开关机流程：已由计划任务 `SmartHome-BootHA` 自动化（`tools\install_autostart.ps1` -Remove 可撤销）
+
+## P3 电脑音乐（后期 TODO，用户已明确延后）
+
+- 方案 A：HASS.Agent（Windows 客户端 + MQTT），拿到 `media_player.pc`
+- 解锁 `scripts.yaml` 里注释掉的 `voice_media_*`
+- 语音口令 → 脚本 → 电脑播放/暂停/下一曲/音量
+
+## P4 结构与安全收尾
+
+- `firmware\voice-snr991x\key.json` 吊销并移出工程（已 gitignore，仍需轮换）
+- ✅ 2026-12-08 已删除两个厂商原始压缩包（657 MB `中文语音识别开发.rar` + 281 MB
+  `新纳捷科技语音识别开发平台V2.3.0.7z`，共 938 MB）：解压内容与 `sdk\SnanerSpeechTools\`
+  逐路径比对一致（746 / 5973 条，0 条真实缺失），且磁盘 `vr.bin` 比包内新
+  → `sdk\` 现在是厂商平台的唯一副本，勿删
+- ✅ Git 已装（`tools\install_git.ps1` → 2.56.1）并 `git init -b main`（2026-12-08）；
+  首次提交待办：配 `user.name` / `user.email` 后 `git add .`。实测会入库 152 个文件 / 4.79 MB，
+  `.storage`/`key.json`/`sdk/`/`*.bin`/`logs/` 均为 0 个
+- ✅ `PROJECT_OVERVIEW.md` 已于 2026-12-08 合并进 `docs\REFERENCE.md` §8 后删除（文档从 7 份收敛到 5 份）
+- ✅ `config\themes` 空目录已补（含 `.gitkeep`），满足 `configuration.yaml` 的 `!include_dir_merge_named themes`
+- 关注 Xiaomi 集成 2027.5.0 的实体域变化，届时只需改 `scripts.yaml`
+
+## 维护记录
+
+| 日期 | 动作 |
+|---|---|
+| 2026-12-08 | 删 `docker-compose.yml.bak`、`PROJECT_OVERVIEW.md`、`logs\` 下 6 个一次性安装日志、`voice-bridge.log`、`home-assistant.log.fault`；修 `REFERENCE.md` 过期行（host 网络 / 待重新登录）；`start.bat` 去掉乱码中文并指向 `boot_ha.ps1` |
+| 2026-12-08 | 删厂商原始压缩包 `firmware\voice-snr991x\中文语音识别开发.rar`(657 MB) 与 `sdk\新纳捷科技语音识别开发平台V2.3.0.7z`(281 MB)，共 **938 MB**（解压内容已在 `sdk\` 且更新）；同步修正 `ARCHITECTURE` 迁移表、`VOICE_MODULE_GUIDE §7`、本节 P4 里 688 MB / 295 MB 的错误体积 |
+| 2026-12-08 | 装 **Git for Windows 2.56.1**（新增 `tools\install_git.ps1`：GitHub 直下 71.8 MB → Inno `/VERYSILENT`，提权 18 秒装完）；`git init -b main`，实测 152 个文件 / 4.79 MB 待首次提交；盘点 Docker 安装遗留：`docker system df` 可回收 **0 B**、无 `.dmp`/残留安装包，清掉 `%TEMP%` 的 Git 安装包与 3 个空目录 |

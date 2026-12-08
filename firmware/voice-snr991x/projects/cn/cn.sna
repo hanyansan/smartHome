@@ -1,0 +1,261 @@
+{
+  "version": "1.0",
+  "project_info": {
+    "name": "cn",
+    "chip_model": "SNR9912VR",
+    "recognition_language": "中文",
+    "acoustic_model": "CN-1.3-V00874",
+    "board_level": "SNR99x_ASR-DVB",
+    "created_at": "2026-06-05T10:57:31.095Z",
+    "last_modified": "2026-06-07T01:18:25.822Z"
+  },
+  "wake_words": [
+    {
+      "id": "wake_001",
+      "text": "巴乐巴乐",
+      "confidence": 56,
+      "order": 0
+    },
+    {
+      "id": "wake_002",
+      "text": "冬瓜冬瓜",
+      "confidence": 56,
+      "order": 1
+    }
+  ],
+  "wake_replies": [
+    {
+      "id": "reply_001",
+      "text": "你好，我是小智",
+      "audioSource": "tts",
+      "customAudioId": null,
+      "volume": 80,
+      "speed": "正常",
+      "order": 0
+    },
+    {
+      "id": "reply_002",
+      "text": "有什么可以帮助您的吗？",
+      "audioSource": "tts",
+      "customAudioId": null,
+      "volume": 80,
+      "speed": "正常",
+      "order": 1
+    }
+  ],
+  "command_words": [
+    {
+      "id": "cmd_003",
+      "text": "播放音乐",
+      "confidence": 56,
+      "reply": "开始播放|好的",
+      "audioSource": "tts",
+      "customAudioId": null,
+      "order": 0
+    },
+    {
+      "id": "cmd_004",
+      "text": "停止播放",
+      "confidence": 56,
+      "reply": "停止播放|好的",
+      "audioSource": "tts",
+      "customAudioId": null,
+      "order": 1
+    },
+    {
+      "id": "cmd_005",
+      "text": "上一曲|上一首",
+      "confidence": 67,
+      "reply": "上一曲|好的",
+      "audioSource": "tts",
+      "customAudioId": null,
+      "order": 2
+    },
+    {
+      "id": "cmd_006",
+      "text": "增大音量|音量增大",
+      "confidence": 56,
+      "reply": "音量已增大",
+      "audioSource": "tts",
+      "customAudioId": null,
+      "order": 3
+    },
+    {
+      "id": "cmd_007",
+      "text": "减小音量|音量减小",
+      "confidence": 56,
+      "reply": "音量已减小",
+      "audioSource": "tts",
+      "customAudioId": null,
+      "order": 4
+    },
+    {
+      "id": "cmd_008",
+      "text": "最大音量|音量最大",
+      "confidence": 56,
+      "reply": "音量已最大",
+      "audioSource": "tts",
+      "customAudioId": null,
+      "order": 5
+    },
+    {
+      "id": "cmd_009",
+      "text": "中等音量|音量中等",
+      "confidence": 56,
+      "reply": "中等音量",
+      "audioSource": "tts",
+      "customAudioId": null,
+      "order": 6
+    },
+    {
+      "id": "cmd_010",
+      "text": "最小音量|音量最小",
+      "confidence": 56,
+      "reply": "音量已最小",
+      "audioSource": "tts",
+      "customAudioId": null,
+      "order": 7
+    },
+    {
+      "id": "cmd_011",
+      "text": "最大亮度",
+      "confidence": 56,
+      "reply": "已最亮",
+      "audioSource": "tts",
+      "customAudioId": null,
+      "order": 8
+    },
+    {
+      "id": "cmd_012",
+      "text": "最小亮度",
+      "confidence": 56,
+      "reply": "亮度已最小",
+      "audioSource": "tts",
+      "customAudioId": null,
+      "order": 9
+    }
+  ],
+  "settings": {
+    "voice_settings": {
+      "selected_voice": "niuniu",
+      "system_volume": 16,
+      "synthesis_volume": 16,
+      "synthesis_speed": 11
+    },
+    "timeout_settings": {
+      "timeout_seconds": 8,
+      "timeout_voices": [
+        {
+          "text": "我先退下了",
+          "audioSource": "tts",
+          "customAudioId": null
+        },
+        {
+          "text": "再见",
+          "audioSource": "tts",
+          "customAudioId": null
+        },
+        {
+          "text": "拜拜",
+          "audioSource": "tts",
+          "customAudioId": null
+        }
+      ]
+    },
+    "startup_prompt": {
+      "enabled": true,
+      "text": "欢迎使用",
+      "audioSource": "tts",
+      "customAudioId": null
+    },
+    "config_switches": {
+      "steady_noise_reduction": false,
+      "aec_noise_reduction": false,
+      "command_learning": false,
+      "production_optimization": false,
+      "vol_power_off_memory": false,
+      "dual_mic_ssl": false
+    }
+  },
+  "pin_config": [
+    {
+      "gpio": "PA0",
+      "function": "GPIO_PA0",
+      "param1": "关闭端口",
+      "param2": "",
+      "param3": ""
+    },
+    {
+      "gpio": "PA1",
+      "function": "GPIO_PA1",
+      "param1": "关闭端口",
+      "param2": "",
+      "param3": ""
+    },
+    {
+      "gpio": "PA2",
+      "function": "GPIO_PA2",
+      "param1": "关闭端口",
+      "param2": "",
+      "param3": ""
+    },
+    {
+      "gpio": "PA3",
+      "function": "GPIO_PA3",
+      "param1": "关闭端口",
+      "param2": "",
+      "param3": ""
+    },
+    {
+      "gpio": "PA5",
+      "function": "GPIO_PA5",
+      "param1": "关闭端口",
+      "param2": "",
+      "param3": ""
+    },
+    {
+      "gpio": "PA4",
+      "function": "GPIO_PA4",
+      "param1": "关闭端口",
+      "param2": "",
+      "param3": ""
+    },
+    {
+      "gpio": "PA6",
+      "function": "GPIO_PA6",
+      "param1": "关闭端口",
+      "param2": "",
+      "param3": ""
+    },
+    {
+      "gpio": "PC4",
+      "function": "GPIO_PC4",
+      "param1": "关闭端口",
+      "param2": "",
+      "param3": ""
+    }
+  ],
+  "serial_broadcasts": [
+    {
+      "id": "broadcast_001",
+      "reply": "烟雾警告烟雾警告烟雾警告",
+      "audioSource": "tts",
+      "customAudioId": "",
+      "order": 0
+    },
+    {
+      "id": "broadcast_002",
+      "reply": "您有重要提示您有重要提示您有重要提示",
+      "audioSource": "tts",
+      "customAudioId": "",
+      "order": 1
+    }
+  ],
+  "uart_config": {
+    "port": "UART0",
+    "baudrate": "9600",
+    "header": "0xF4 0xF5",
+    "trailer": "0xFB"
+  },
+  "custom_audios": []
+}

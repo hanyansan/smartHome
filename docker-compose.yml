@@ -1,0 +1,27 @@
+services:
+  homeassistant:
+    container_name: homeassistant
+    # official GHCR; the domestic mirror ghcr.nju.edu.cn returned 502 on 2026-12-08
+    image: ghcr.io/home-assistant/home-assistant:stable
+    volumes:
+      - ./homeassistant/config:/config
+    restart: unless-stopped
+    # Bridge + explicit port map. Docker Desktop for Windows does NOT implement
+    # "network_mode: host" unless Settings > Resources > Network > "Enable host
+    # networking" is on (a fresh install resets it), and then 8123 is unreachable
+    # from Windows. Port mapping always works.
+    ports:
+      - "8123:8123"
+    environment:
+      # Docker Desktop relays ALL container egress through the proxy configured in
+      # Settings > Resources > Proxies (manual, 127.0.0.1:7897 = Clash Verge), at the network
+      # layer - it is not just for image pulls. When Clash is stopped, even a raw TLS socket
+      # from inside the container dies with SSLEOFError, xiaomi_home logs
+      #   "Cannot connect to host ha.api.io.mi.com:443 ssl:default [None]"
+      # and all 32 lights go unavailable (measured 2026-12-08 23:20).
+      # tools\boot_ha.ps1 therefore starts Clash Verge before compose.
+      # The NO_PROXY hint below is only read by apps that honour it - it can NOT bypass that
+      # relay, so Clash must stay up for Home Assistant to reach the Xiaomi cloud.
+      - NO_PROXY=localhost,127.0.0.1,homeassistant.local,.local,.mi.com,.xiaomi.com,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12
+      - no_proxy=localhost,127.0.0.1,homeassistant.local,.local,.mi.com,.xiaomi.com,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12
+      - TZ=Asia/Shanghai

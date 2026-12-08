@@ -1,0 +1,138 @@
+# 语音稳定层脚本：语音桥只调用这里的 script.*，不直接引用 xiaomi_home 生成的实体 ID。
+# xiaomi_home 实体 ID 形如 light.xiaomi_cn_2103015006_btlm2_s_2_light，随集成版本可能变化，
+# 只在本文件里出现，改动集中在一处。
+#
+# 区域 ID 来自 HA 区域注册表：ke_ting 客厅 / can_ting 餐厅 / zou_lang 走廊 /
+# wo_shi 卧室 / shu_fang 书房 / men_kou 门口 / ci_wo 次卧
+
+voice_light_all_on:
+  alias: 语音-全屋灯开
+  icon: mdi:lightbulb-on
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id: all
+
+voice_light_all_off:
+  alias: 语音-全屋灯关
+  icon: mdi:lightbulb-off
+  mode: single
+  sequence:
+    - service: light.turn_off
+      target:
+        entity_id: all
+
+voice_light_all_bright:
+  alias: 语音-全屋最亮
+  icon: mdi:brightness-7
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id: all
+      data:
+        brightness_pct: 100
+
+voice_light_all_dim:
+  alias: 语音-全屋最暗
+  icon: mdi:brightness-1
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id: all
+      data:
+        brightness_pct: 10
+
+voice_light_living_on:
+  alias: 语音-客厅灯开
+  icon: mdi:sofa
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        area_id: ke_ting
+
+voice_light_living_off:
+  alias: 语音-客厅灯关
+  icon: mdi:sofa-outline
+  mode: single
+  sequence:
+    - service: light.turn_off
+      target:
+        area_id: ke_ting
+
+# ---- 书房（语音装置就放在书房，这里的口令优先级最高）----
+# 注意：书房区域里还有一盏「rn01 路由器指示灯」，所以不能用 area_id: shu_fang，
+# 必须显式列书房灯 + 氛围灯两个实体。
+voice_light_study_on:
+  alias: 语音-书房灯开
+  icon: mdi:desk-lamp
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id:
+          - light.leishi_cn_2028314155_fgl_s_2_light
+          - light.leishi_cn_2028314155_fgl_s_4_ambient_light
+
+voice_light_study_off:
+  alias: 语音-书房灯关
+  icon: mdi:desk-lamp-off
+  mode: single
+  sequence:
+    - service: light.turn_off
+      target:
+        entity_id:
+          - light.leishi_cn_2028314155_fgl_s_2_light
+          - light.leishi_cn_2028314155_fgl_s_4_ambient_light
+
+voice_light_study_bright:
+  alias: 语音-书房最亮
+  icon: mdi:brightness-7
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id:
+          - light.leishi_cn_2028314155_fgl_s_2_light
+          - light.leishi_cn_2028314155_fgl_s_4_ambient_light
+      data:
+        brightness_pct: 100
+
+voice_light_study_dim:
+  alias: 语音-书房最暗
+  icon: mdi:brightness-1
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id:
+          - light.leishi_cn_2028314155_fgl_s_2_light
+          - light.leishi_cn_2028314155_fgl_s_4_ambient_light
+      data:
+        brightness_pct: 10
+
+# ---- 电脑音乐：等 HASS.Agent 或 Music Assistant 接入后取消注释并填入实体 ID ----
+# voice_media_play_pause:
+#   alias: 语音-播放暂停
+#   sequence:
+#     - service: media_player.media_play_pause
+#       target:
+#         entity_id: media_player.pc
+#
+# voice_media_next:
+#   alias: 语音-下一曲
+#   sequence:
+#     - service: media_player.media_next_track
+#       target:
+#         entity_id: media_player.pc
+#
+# voice_media_volume_up:
+#   alias: 语音-音量加
+#   sequence:
+#     - service: media_player.volume_up
+#       target:
+#         entity_id: media_player.pc
+

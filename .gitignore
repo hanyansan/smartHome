@@ -1,0 +1,36 @@
+# --- Home Assistant 运行数据与密钥 ---
+homeassistant/config/.storage/
+homeassistant/config/.cloud/
+homeassistant/config/.cache/
+homeassistant/config/deps/
+homeassistant/config/tts/
+homeassistant/config/*.db
+homeassistant/config/*.db-*
+homeassistant/config/*.log*
+homeassistant/config/secrets.yaml
+homeassistant/config/.ha_run.lock
+
+# --- 敏感凭据 ---
+**/key.json
+services/voice-bridge/config.local.json
+*.pem
+*.crt
+
+# --- 厂商 SDK 与固件产物（体积大/可再生成，不入库）---
+# 注意：projects/cn/cn.sna 是工程源码（JSON），必须入库，不要忽略
+firmware/**/sdk/
+firmware/**/*.bin
+firmware/**/*.7z
+firmware/**/projects/**/output/
+*.rar
+
+# --- 日志与备份 ---
+backups/
+logs/
+services/voice-bridge/voice-bridge.log
+*.log
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/

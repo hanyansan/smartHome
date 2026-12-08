@@ -1,0 +1,58 @@
+{
+  "_comment": "语音命令 -> Home Assistant 映射。cmd_id 来自语音模块串口帧，1..12 见 docs/VOICE_TEST_PLAN.md",
+  "serial": {
+    "port": "COM4",
+    "baudrate": 9600,
+    "bytesize": 8,
+    "parity": "N",
+    "stopbits": 1,
+    "read_timeout": 0.2
+  },
+  "frame": {
+    "_comment": "帧格式: <head> ... <tail>，取 tail 前最后一个字节作为 cmd_id。兼容 F4 F5 id FB 与 F4 06 id FB 两种",
+    "head": "F4",
+    "tail": "FB",
+    "max_len": 16
+  },
+  "runtime": {
+    "backend": "rest",
+    "dedupe_ms": 800,
+    "dry_run": true,
+    "log_file": "voice-bridge.log"
+  },
+  "ha": {
+    "base_url": "http://localhost:8123",
+    "token": "PUT_LONG_LIVED_TOKEN_HERE"
+  },
+  "mqtt": {
+    "host": "localhost",
+    "port": 1883,
+    "username": "",
+    "password": "",
+    "topic": "smarthome/voice/cmd"
+  },
+  "mapping": {
+    "1": { "name": "唤醒词-巴乐巴乐", "actions": [] },
+    "2": { "name": "唤醒词-冬瓜冬瓜", "actions": [] },
+    "3": { "name": "播放音乐", "actions": [] },
+    "4": { "name": "停止播放", "actions": [] },
+    "5": { "name": "上一曲", "actions": [] },
+    "6": { "name": "增大音量", "actions": [] },
+    "7": { "name": "减小音量", "actions": [] },
+    "8": { "name": "最大音量", "actions": [] },
+    "9": { "name": "中等音量", "actions": [] },
+    "10": { "name": "最小音量", "actions": [] },
+    "11": {
+      "name": "最大亮度",
+      "actions": [
+        { "domain": "script", "service": "turn_on", "data": { "entity_id": "script.voice_light_all_bright" } }
+      ]
+    },
+    "12": {
+      "name": "最小亮度",
+      "actions": [
+        { "domain": "script", "service": "turn_on", "data": { "entity_id": "script.voice_light_all_dim" } }
+      ]
+    }
+  }
+}
