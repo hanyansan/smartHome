@@ -11,6 +11,7 @@
 | 了解整体结构与目录规范 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | 看阶段计划与验收标准 | [docs/ROADMAP.md](docs/ROADMAP.md) |
 | 灯实体 ID、集成参数、实测记录 | [docs/REFERENCE.md](docs/REFERENCE.md) |
+| **踩过的坑 / 排障手册**（编码、hosts、代理、Git、WSL、令牌…） | **[docs/SKILLS.md](docs/SKILLS.md)** |
 | 语音固件工程（SDK / 工程文件） | [firmware/voice-snr991x/README.md](firmware/voice-snr991x/README.md) |
 
 ## 日常操作
@@ -59,7 +60,8 @@ homeassistant\    HA 运行数据（容器挂载 /config）
 services\         自研服务：voice-bridge（串口 → HA，路线 S 备用；pc-media 暂未创建）
 firmware\         嵌入式固件工程：voice-snr991x（SNR991X 离线语音）
 tools\            启动/运维脚本（boot_ha、install_autostart、add_ha_local_hosts）+ 调试脚本
-docs\             架构、路线图、参考数据、语音指南、测试方案、说明书截图
+docs\             架构、路线图、参考数据、语音指南、测试方案、踩坑手册（SKILLS.md）、说明书截图
+.clinerules\      给 AI 助手的项目规则摘要（每次会话自动加载，指向 docs\SKILLS.md）
 logs\             脚本日志（boot.log / hosts_fix.log，不入库）
 ```
 

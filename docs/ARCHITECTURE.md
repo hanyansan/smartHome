@@ -1,7 +1,9 @@
 # SmartHome 目标架构（以 Home Assistant 为中枢）
 
 本文档定义项目的长期结构与分层，回答"什么东西放在哪里"。这是设计基线，
-实施进度以 `docs/ROADMAP.md` 为准。
+实施进度以 `docs/ROADMAP.md` 为准。**踩过的坑与排障动作集中在 `docs/SKILLS.md`
+（S01–S20：编码、hosts、代理 502、Git 443、WSL、Docker 代理、令牌、小米集成、
+扫不到设备、清磁盘、串口独占…），本文不复述具体命令。**
 
 ## 1. 设计原则
 
@@ -67,8 +69,11 @@ D:\projects\smarthome\
 │   ├─ ROADMAP.md                # 阶段与验收
 │   ├─ VOICE_MODULE_GUIDE.md     # ★ 语音设备说明书解读 + 使用步骤
 │   ├─ VOICE_TEST_PLAN.md        # 语音链路测试步骤
+│   ├─ SKILLS.md                 # ★ 踩坑卡片 S01–S20（症状/根因/做法/验证/别再这样做）
 │   ├─ voice-manual\             # 说明书文字层 + 33 张截图（3.3 MB 证据留档）
 │   └─ REFERENCE.md              # 环境实测、32 个灯实体 ID、集成参数、协议记录
+│
+├─ .clinerules\                  # Cline 每次会话自动加载的项目规则（红线 6 条 → 指向 docs\SKILLS.md）
 │
 └─ logs\                         # 脚本日志：boot.log / hosts_fix.log（不入库）
 ```
