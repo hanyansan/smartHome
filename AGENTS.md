@@ -23,6 +23,9 @@
 - Windows 11 + 控制台 **GBK 936** + Python **3.14.4**（`py`）+ Git **2.56.1**
 - PowerShell 两个都在：**5.1**（`C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe`，项目脚本与 `.bat` 用它）
   和 **7.6.11**（`C:\Program Files\PowerShell\7\pwsh.exe`，AI 工具侧用它，原生 UTF-8）
+- **分工（2026-12-13 实测）**：交互终端与 AI 工具侧用 `pwsh` **7**（`where pwsh` 能解析到
+  `C:\Program Files\PowerShell\7\pwsh.exe`）；项目脚本仍由 `powershell.exe` **5.1** 执行——
+  `start.bat:9` 与 `install_autostart.ps1:42` 写死了它，把终端默认换成 7 不改变任何脚本行为。
 - HA `2026.7.4` 在 Docker **bridge** 网络，`8123:8123`（不是 host 网络）
 - **Clash Verge（`127.0.0.1:7897`）必须开着**：Docker Desktop 把容器所有出站流量转给它，
   关了 32 个灯全部 unavailable，`NO_PROXY` 无效。`S12`
@@ -37,6 +40,8 @@
 - 文档里的每个数字来自命令输出并带日期（`S19`）；同一事实只维护一处，别处写「见 X 节」。
 - 不确定就查 `docs/SKILLS.md` 的索引表（S01–S20：编码、hosts、代理、Git、WSL、Docker、令牌、
   小米集成、扫不到设备、清磁盘、串口独占…），别凭记忆猜。
+- **新逻辑优先 Python**（`tools\` 惯例：标准库 + 可选 pyserial）；`.ps1` 只做系统层
+  （提权 / hosts / 计划任务 / 等端口），保持 5.1 + 纯 ASCII。只有交互层需要 7。
 
 ## 常用入口（别重新发明）
 
