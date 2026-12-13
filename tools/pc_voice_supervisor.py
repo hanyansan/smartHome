@@ -33,6 +33,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SATELLITE = REPO / "services" / "pc-voice" / "satellite.py"
+# 卫星要跑在 3.13 venv 里（sherpa-onnx 只有 cp37–cp313 轮子）；自启入口仍可能是 3.14
+VENV_PYTHON = REPO / "services" / "pc-voice" / ".venv" / "Scripts" / "python.exe"
 LOG_MAX_BYTES = 2 * 1024 * 1024
 RESTART_MIN, RESTART_MAX = 3.0, 30.0     # 秒；退避上下限
 STABLE_SECONDS = 60.0                    # 跑过这么久算"没崩"，退避归零
@@ -132,6 +134,11 @@ def child_env() -> dict:
     return env
 
 
+def child_python() -> str:
+    """有 venv 用 venv 的解释器，没有就用当前解释器（保持旧行为）。"""
+    return str(VENV_PYTHON) if VENV_PYTHON.exists() else sys.executable
+
+
 def cmd_status(log_dir: Path) -> int:
     lock_path = log_dir / "pc-voice.lock"
     pid_path = log_dir / "pc-voice.pid"
@@ -210,7 +217,11 @@ def run_forever(log_dir: Path, restart_delay: float = RESTART_MIN, max_restarts:
         return 1
 
     log.note(f"守护启动 pid={os.getpid()} satellite={SATELLITE}")
-    log.note(f"python={sys.executable}")
+    python = child_python()
+    if python == sys.executable:
+        log.note(f"python={python}")
+    else:
+        log.note(f"python={python}（venv；守护自己是 {sys.executable}）")
 
     pid_path.write_text(str(os.getpid()), encoding="utf-8")
     fails = 0
@@ -221,7 +232,7 @@ def run_forever(log_dir: Path, restart_delay: float = RESTART_MIN, max_restarts:
             log.note("启动 satellite…")
             started = time.time()
             proc = subprocess.Popen(
-                [sys.executable, str(SATELLITE)],
+                [python, str(SATELLITE)],
                 cwd=str(SATELLITE.parent),          # satellite 用相对路径 import kws
                 stdin=subprocess.DEVNULL,
                 stdout=log.stream,
