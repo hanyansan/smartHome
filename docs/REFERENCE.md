@@ -412,7 +412,7 @@ docker exec homeassistant python -c "import socket; socket.create_connection(('m
 | 默认管道 | 必须把「语音助手」设为 preferred，否则 Assist 用英文旧管道 |
 | 暴露实体 | Assist 只看"暴露"的实体；默认 0 个。灯要能在语音里用，需暴露 `light` 域 |
 | 文字指令验证 | `POST /api/services/conversation/process?return_response`，body `{"text":"打开书房灯","language":"zh-CN"}` → 回复「书房灯已打开」 |
-| 唤醒词 | **「小豆豆」**（`services\pc-voice\config.json`）。旧链路：MFCC + 两端锚定余弦 DTW + **分簇择优**，阈值 **0.58**、模板 **5** 个（2026-12-13 22:11）；新链路：sherpa-onnx KWS，见 `docs\VOICE_STACK.md` |
+| 唤醒词 | **「小豆豆」**（`services\pc-voice\config.json`）。**两套引擎可切**（`wake_engine`）：`dtw` = MFCC + 两端锚定余弦 DTW + 分簇择优，阈值 0.58、模板 5 个；`sherpa` = sherpa-onnx KWS（开放词表，2026-12-13 23:25 现场 6 喊 5 中，三种词条都触发）。细节与实测见 `docs\VOICE_STACK.md` §8 |
 | 软门 | 距离 `0.58 < d ≤ 0.72` 时把这段音频交给 whisper，转出「豆/兜/逗」才唤醒（`config.json` 的 `gate_threshold`，22:56 由 0.66 放宽）。硬门不可行：孤立片段 whisper 只有 6/10 听得出（S25） |
 | 实测准确率 | PC 卫星自然语速 10 次：**9/10**，唤醒距离 **0.379–0.471**；「豆豆」2 音节实测 0.554、漏 1/8，被否。浏览器麦克风 small-int8：「打开书房灯」3 次 2~3 次准 |
 | 场景口令 | Assist 内置中文意图不认「阅读模式/电影模式/我要睡觉了/放首歌」等 → `custom_sentences/zh-CN/commands.yaml` 注册意图 + `intent_script.yaml` 落到 `script.voice_*` / `button.pc_*`。**热重载**：`conversation.reload` + `intent_script.reload` + `script.reload`；新集成键首次要重启 HA（S24、S26） |

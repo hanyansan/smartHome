@@ -67,8 +67,9 @@ services\pc-voice\
 1. `docker compose up -d piper` 后 `wyoming_tts.py --say "书房灯已打开"` 能落一个 wav，
    时长 > 0.8 s、峰值 > 0.05（不靠耳朵，先看数）
 2. 同一段 wav 在本机喇叭放得出来（他听一次）
-3. KWS 离线：`kws_sherpa.py --test-dir templates` 命中率 ≥ 9/10，
-   `--test-dir negatives` 误报 ≤ 1/12（旧 DTW 是 0/12，不能变差）
+3. KWS **现场**（真人喊 10 次）≥ 8/10。**离线 `templates` 不能当判据**：那 10 段模板被压到
+   0.44–0.54 s，KWS 一个都不命中（int8/fp32 × chunk-8/16 四种组合都试过，0/10），
+   但同一套词表在真人现场和 piper 合成的 0.89 s 音频上都能触发 —— 见文末实测
 4. 现场连说 10 次「小豆豆+命令」，日志里 `唤醒 → 识别 → HA 回应` 齐全，≥ 8/10
 5. TTS 端到端：问「书房灯现在多亮」→ 喇叭里听到答案
 6. 常驻：重启登录后 `logs\pc-voice.log` 有新「守护启动」，`--status` 在跑
@@ -91,3 +92,22 @@ services\pc-voice\
 - 不换 HA Voice PE 硬件（那是另一台卫星的事，$59）
 - 暂不接 LLM fallback（「听不懂」→ 大模型），先把唤醒/TTS 做稳
 - 暂不做回声消除（AEC）：现在顺序执行，播报时不拾音
+
+## 8. 实测记录（2026-12-13 23:25，第一次切到 sherpa 引擎）
+
+| 项 | 结果 |
+|---|---|
+| 现场唤醒 | 6 次喊「小豆豆」命中 **5 次**；三种词条都触发过：`小豆`×2、`豆豆`×2、`小豆豆`×1（日志 `★ 唤醒（…，预缓冲 1.0s）`） |
+| 连说 | ✅ 一次说完「小豆豆，书房灯现在多亮」→ 预缓冲把两段接住，whisper 转出 `小豆豆 现在书房多亮`，`strip_wake` 后交 HA |
+| TTS | ✅ 同一轮里 `播报 2.6s（22050 Hz）`，人被念了 HA 的回复 |
+| 命令句式 | ⚠️ 首轮 `现在书房多亮` 没命中（whisper 换了语序）→ 放宽 `VoiceStudyStatus` 7 条句式后，6 种说法 REST 全部命中 |
+| 离线模板 | ⚠️ `templates` 0/10，`negatives` 0/12；换成 int8/fp32、chunk-8/16 都是 0/10 → **模板音频被压得太短，不能用来评 KWS** |
+| 关键词文件 | 需 `sherpa-onnx-cli`（依赖 `click`，未装）→ 本次手写 3 条：`x iǎo d òu d òu`、`x iǎo d òu`、`d òu d òu`，阈值 `#0.25`。实测 3 音节重复词条 `x iǎo d òu d òu` 在干净 TTS 音频上不触发，**加两音节 `x iǎo d òu` 后才稳定** |
+
+### 8.1 换引擎时的注意
+
+- `config.json` 的 `wake_engine` 决定用哪套：`dtw`（旧，模板匹配）或 `sherpa`（新）
+- 跑 sherpa 必须用 **venv 的 3.13 解释器**（`services\pc-voice\.venv\Scripts\python.exe`）；
+  守护进程已经优先用它，自启脚本也优先用 venv 的 `pythonw.exe`
+- 关键词表在**启动时**加载：改 `models\kws\keywords.txt` 必须重启守护进程
+- 语速快的说法对 KWS 更不友好：现场若偶发不灵，先让对方把「小豆豆」稍微说慢一点

@@ -115,8 +115,12 @@ class SherpaKws:
 def make_keywords(model_dir: pathlib.Path, raw: pathlib.Path, out: pathlib.Path) -> int:
     """把「小豆豆 :2.0 #0.6」这种原始词表转成 sherpa 的 token 词表。"""
     phone = model_dir / "en.phone"
+    # sherpa-onnx-cli 装在 venv 的 Scripts 里，不在 PATH 上 → 优先用它旁边的
+    cli = pathlib.Path(sys.executable).parent / ("sherpa-onnx-cli.exe" if sys.platform == "win32" else "sherpa-onnx-cli")
+    if not cli.exists():
+        cli = pathlib.Path("sherpa-onnx-cli")
     cmd = [
-        "sherpa-onnx-cli", "text2token",
+        str(cli), "text2token",
         "--tokens", str(model_dir / "tokens.txt"),
         "--tokens-type", ("phone+ppinyin" if phone.exists() else "ppinyin"),
     ]
@@ -124,7 +128,10 @@ def make_keywords(model_dir: pathlib.Path, raw: pathlib.Path, out: pathlib.Path)
         cmd += ["--lexicon", str(phone)]
     cmd += [str(raw), str(out)]
     print("+ " + " ".join(cmd))
-    return subprocess.call(cmd)
+    code = subprocess.call(cmd)
+    if code != 0:
+        print(f"text2token failed: exit={code}")
+    return code
 
 
 def test_dir(kws: SherpaKws, directory: pathlib.Path) -> int:
