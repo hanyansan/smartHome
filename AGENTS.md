@@ -68,9 +68,15 @@
   两个坑见 `SKILLS.md` S23（`passwd` 权限、`log_dest` 必须 stdout）。
 - **PC 卫星唤醒词是「小豆豆」**（2026-12-13 起，`services\pc-voice\config.json`），与 ESP8266 固件里的
   **「小黑小黑」不是同一个词**——两条链路各认各的。阈值 `0.58`、软门上限 `0.72`，细节见 `REFERENCE.md` §12。
+- **PC 卫星唤醒引擎（2026-12-13 23:25 起跑新引擎）**：`config.json` 的 `wake_engine` = `sherpa`
+  （sherpa-onnx KWS，开放词表，现场 6 喊 5 中；词表 `services\pc-voice\models\kws\keywords.txt`，
+  **改词表要重启守护进程**）；`dtw` = 旧模板匹配（阈值 0.58 + 软门 0.72），留着兜底。
+  设计与实测见 `docs\VOICE_STACK.md`。
 - **PC 卫星开机常驻（2026-12-13 22:33 起）**：自启是 **HKCU Run 值 `SmartHome-PCVoice`**
   = `pythonw.exe <repo>\tools\pc_voice_supervisor.py`（守护：单实例锁 + 崩溃拉起 + `logs\pc-voice.log`）。
   装/卸用 `tools\install_pc_voice_autostart.ps1`（`-StartNow` / `-Remove`）。
+  **卫星必须跑在 `services\pc-voice\.venv\Scripts\python.exe`（3.13）里**——sherpa 只装在 venv；
+  守护会自动挑 venv 的解释器，自启脚本也优先 venv 的 `pythonw.exe`（`SKILLS.md` S28）。
   沙箱里**写不进 HKCU Run、也写不进 `logs\` 子目录**，装这一步要一次提权或用户在真终端跑（`SKILLS.md` S27）；
   判在跑看 `py tools\pc_voice_supervisor.py --status` 的锁 + 日志，**别用进程列表**。
 - **路由器**：`.1` = RN04 主节点（`青三山`），`.170` = RN01 无线子节点，**mesh 正常**（子节点下设备仍是 `192.168.31.x`）。
@@ -80,10 +86,10 @@
 
 - 改脚本前先静态解析（`Parser::ParseFile`，见 `S02`）；改完**跑一次幂等路径 + 回读校验**才算完成。
 - 文档里的每个数字来自命令输出并带日期（`S19`）；同一事实只维护一处，别处写「见 X 节」。
-- 不确定就查 `docs/SKILLS.md` 的索引表（S01–S28：编码、hosts、代理、Git、WSL、Docker、令牌、
+- 不确定就查 `docs/SKILLS.md` 的索引表（S01–S29：编码、hosts、代理、Git、WSL、Docker、令牌、
   小米集成、扫不到设备、清磁盘、串口独占、烧录型号/音色、工具重编号、mosquitto、
   Assist 场景口令（语言码/色温/`[一][点]`/`on:` 布尔）、唤醒模板污染、常驻安装的沙箱坑、
-  换唤醒引擎要 3.13 venv…），别凭记忆猜。
+  换唤醒引擎要 3.13 venv、KWS 词表与语速…），别凭记忆猜。
 - **新逻辑优先 Python**（`tools\` 惯例：标准库 + 可选 pyserial）；`.ps1` 只做系统层
   （提权 / hosts / 计划任务 / 等端口），保持 5.1 + 纯 ASCII。只有交互层需要 7。
   **例外**：Windows 媒体会话（SMTC / WinRT）只能用 `powershell.exe` 5.1 跑，PowerShell 7 不支持。
@@ -112,3 +118,4 @@ py tools\voice_check.py                                       # 语音栈自检�
 | 2026-12-13 | P5 语音链路收尾：PC 卫星唤醒词改「小豆豆」（阈值 0.58、软门 0.66）、`enroll` 修掉回车键声污染（S25）、意图扩到 23 个（S26）；`SKILLS` 索引范围改 S01–S26 |
 | 2026-12-13 | P5 开机常驻：新增 `tools\pc_voice_supervisor.py`（守护）+ `tools\install_pc_voice_autostart.ps1`（HKCU Run，回退启动文件夹），实测崩溃拉起；环境事实补常驻事实；`SKILLS` 新增 S27、索引范围改 S01–S27 |
 | 2026-12-13 | P5 语音栈升级开跑：设计 `docs\VOICE_STACK.md`；新增 `piper` 服务、`wyoming_tts.py`、`kws_sherpa.py`、`tools\voice_check.py`（自检）、`tools\setup_voice_stack.ps1`（一键装）；satellite 双引擎 + 1 s 预缓冲连说；环境事实补 miniconda 3.13；`SKILLS` 新增 S28、索引范围改 S01–S28 |
+| 2026-12-13 | P5 语音栈升级落地：sherpa KWS 现场 6 喊 5 中 + 连说 + piper 播报（`VOICE_STACK.md` §8）；默认引擎切 `wake_engine=sherpa`，卫星跑 3.13 venv；`SKILLS` 新增 S29（KWS 词表/语速/离线评估陷阱）；**项目清理**：删 voice-bridge、.clinerules、media agent、VOICE_TEST_PLAN、旧录音备份，修 `boot_ha`/`install_autostart` 的 -Bridge 与 format bug，音箱链路音乐帧改指 `button.pc_music_*`；索引范围改 S01–S29 |

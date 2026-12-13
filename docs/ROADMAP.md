@@ -114,14 +114,27 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 | 场景口令扩展（17 个新意图，累计 23） | ✅ 2026-12-13 22:22 | 最亮/最暗/暖/冷/氛围灯开/关/游戏/影音/全屋关/主卧开/主卧关/书房状态问答，逐句 REST 实测 |
 | 电脑音乐按键 | ✅ 2026-12-13 22:22 | 下一曲/上一曲/声音大/声音小/暂停 → 5 个 `button.pc_*` 时间戳同为 22:22:49 |
 | 开机常驻（登录自启 + 崩溃拉起 + 日志） | ✅ 2026-12-13 22:33 | HKCU Run 值 `SmartHome-PCVoice` = `pythonw.exe tools\pc_voice_supervisor.py`；日志 `logs\pc-voice.log` 有「常听中…」；杀掉 satellite（code=9）→ **3 s 后新 pid 拉起**（测试日志里 29644 → 5888，见 `SKILLS.md` S27）；同晚 22:36 守护态现场两遍「小豆豆」距离 **0.523 / 0.514**（阈值 0.58，未走软门），日志有 `★ 唤醒` |
-| 语音栈升级（sherpa KWS + piper TTS） | 🚧 2026-12-13 23:05 | 设计见 `docs\VOICE_STACK.md`；代码已提交 `2034c41` / `0df9fbb`：`piper` 服务（10200）、`wyoming_tts.py`、`kws_sherpa.py`（开放词表，加词不重训）、satellite 双引擎 + **1 s 预缓冲（连说）**；**阻塞在装依赖**：沙箱里 pip 无网，需用户在 3.13 venv 里 `pip install sherpa-onnx` 并下 38 MB 模型 |
+| 语音栈升级（sherpa KWS + piper TTS） | ✅ 2026-12-13 23:25 | 设计见 `docs\VOICE_STACK.md`；`piper` 服务（10200，zh_CN-huayan-medium）、`wyoming_tts.py`、`kws_sherpa.py`（开放词表）、satellite 双引擎 + **1 s 预缓冲（连说）**；**现场 6 喊 5 中**（小豆/豆豆/小豆豆 三种词条都触发）、一次说完被接住、同一轮 `播报 2.6s`；`wake_engine=sherpa` 已是默认，卫星跑 3.13 venv（`SKILLS` S28/S29） |
 
-### 下一步（2026-12-13 22:33 语音全链路 + 23 个意图 + 开机常驻已落地）
+### 下一步（2026-12-13 收工，明天从这里接）
 
-1. **语音栈升级（进行中）**：见上表最后一行与 `docs\VOICE_STACK.md` 的 S3–S7（venv+模型 → 离线命中率 → 切 `wake_engine` → 自启改指 venv → 文档提交）
-2. **可选（平台收尾）**：把主卧灯、衣帽间灯挂到区域（现在靠 `script.voice_light_bedroom_*` 绕开，
+0. **Docker 瘦身 + 压 vhdx**（用户 2026-12-13 已批准）：`docker_data.vhdx` 实测 **9.00 GB**
+   （23:44 仍在写）。构成估算：4 个镜像 ~2.7–3.4 GB（HA stable / wyoming-whisper / wyoming-piper /
+   mosquitto）、容器可写层+日志几百 MB、**空洞 ~4–6 GB**（vhdx 只长不缩；仓库 0 个 Dockerfile、无 build cache；
+   模型与配置都 bind mount 在 D 盘，占 `whisper 245 MB / piper 60 MB / KWS 39 MB`，不在 vhdx 里）。
+   步骤：① 真终端 `docker system df -v` 取准数（沙箱拦 docker，只能用户跑）
+   ② `docker system prune -a` 后 `docker compose up -d` 重拉 ③ 关 Docker Desktop + `wsl --shutdown`，
+   用 `Optimize-VHD`/diskpart 压 `docker_data.vhdx`（预期 9 GB → 3–4 GB）
+1. **回复的声音还难听**（用户 2026-12-13 原话「语气有点难听」）：三选一 ——
+   ① Edge-TTS 晓晓（最自然，需联网）② Win11 神经语音包（全离线）③ sherpa 本地 MeloTTS（全离线，复用已装依赖）；
+   现在跑的是 piper `zh_CN-huayan-medium`，`speak` 开关一行可关
+2. **桌面 `智能家居语音功能清单.txt` 已过期**：软门 0.66→0.72、音乐口令改指 `button.pc_music_*`、
+   唤醒已换 sherpa + 支持连说 + 有语音回复 —— 需要重写
+3. **音箱链路的音乐口令还没实测**：`automations.yaml` 的 02/03/04 帧已改指 `button.pc_music_*`
+   （原来指向 unavailable 的 `script.pc_*`），但设备今天离线（4 个实体都 unavailable），上电后要喊一次验证
+4. **可选（平台收尾）**：把主卧灯、衣帽间灯挂到区域（现在靠 `script.voice_light_bedroom_*` 绕开，
    内置「打开主卧灯」仍失败）；HASS.Agent 里启用 `media_player.pc` → 才能「放某首歌 / 现在放什么」
-3. **可选（能力扩展）**：DSH 桥、LLM fallback（听不懂时交给大模型）；
+5. **可选（能力扩展）**：DSH 桥、LLM fallback（听不懂时交给大模型）；
    若远场仍不够，评估 **Porcupine**（中文自定义唤醒词，工业级误唤醒率）
 
 > 原卡点已关闭（2026-12-13）：① 现场距离贴阈值 —— 加"首尾静音裁剪"后实测 0.466 / 0.478，

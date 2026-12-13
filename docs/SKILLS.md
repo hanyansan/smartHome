@@ -50,6 +50,7 @@
 | S26 | 句式对了仍"无法理解"；状态问答"意外错误" | `[一][点]` / `on:` 布尔 / stop+action_response |
 | S27 | 装登录自启报 `SecurityException: Requested registry access is not allowed`；守护进程日志一行都写不出 | 沙箱挡 HKCU Run + `logs\` 子目录 / 判在跑别用进程列表 |
 | S28 | `pip install sherpa-onnx` 报 no matching distribution；卫星跑在 3.14 上用不了新唤醒 | sherpa 只有 cp313 轮子 / 用 miniconda 3.13 建 venv / 沙箱 pip 无网 |
+| S29 | 切到 KWS 后 `--test-dir templates` 是 0/10，现场却能唤醒；自己写的词条就是不触发 | 模板语速过快 / 重复音节词条 / text2token 缺 click |
 
 ## S01 `.ps1` / `.bat` 必须纯 ASCII
 
@@ -793,6 +794,31 @@ VoiceStudyStatus:
 
 **别再这样做**：在 3.14 里硬装 sherpa（conda 建 3.11 也行，但没必要——本机已有 3.13）；
 把 `.venv\` 提交进库（`.gitignore` 已有 `.venv/`）；在沙箱里反复试 `pip install`。
+
+## S29 换 KWS 后「离线模板一个都不认」，但现场能唤醒（2026-12-13）
+
+**症状**：切到 sherpa-onnx KWS，`kws_sherpa.py --test-dir templates` 是 **0/10**、`negatives` 0/12；
+换 int8/fp32 × chunk-8/16 四种组合仍然 0/10。但**同一套词表**：真人现场 6 喊 5 中，
+piper 合成的「小豆豆」（0.89 s）也稳定命中。
+
+**根因**
+1. 那 10 段模板是**被压得极快的**（0.44–0.54 s 说完 3 个音节），而这个模型按自然语速训练；
+2. 三音节重复词条 `x iǎo d òu d òu` 在干净音频上同样不触发，**换成两音节 `x iǎo d òu` 才稳**
+   （beam search 对连续相同音节不友好）；三种词条一起放，现场才 5/6；
+3. 词表本该用 `sherpa-onnx-cli text2token --tokens-type phone+ppinyin --lexicon en.phone` 生成，
+   但该 CLI 依赖 `click`（未装时直接 `ModuleNotFoundError`）→ 只能手写：
+   `x iǎo d òu d òu :2.0 #0.25 @小豆豆`（`:` 越大越易触发，`#` 越小越易触发）。
+
+**做法**
+- **离线 templates 不能当 KWS 的验收判据**，只能当"有没有明显坏掉"的粗筛；验收一律现场喊 10 次。
+- 词表同时放 3 音节 + 2 音节（`x iǎo d òu d òu`、`x iǎo d òu`、`d òu d òu`），阈值 `#0.25` 起步。
+- 改 `models\kws\keywords.txt` 后**必须重启守护进程**（启动时加载）。
+- 想让官方 CLI 可用：`services\pc-voice\.venv\Scripts\python.exe -m pip install click`（需联网）。
+
+**验证**：日志出现 `★ 唤醒（小豆/豆豆/小豆豆，预缓冲 1.0s）`；`py tools\voice_check.py --offline`
+只用来粗筛，别拿 0/10 当"坏了"。
+
+**别再这样做**：用 templates 命中率给 KWS 打分；只写 3 音节词条；以为离线不行就是模型不能用。
 
 ## 附录 A 命令速查（本项目每天都在用）
 
