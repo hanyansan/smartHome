@@ -16,6 +16,7 @@
 | `automations.yaml` / `scenes.yaml` | 空 |
 | `scripts.yaml` | 6 个 `script.voice_light_*`（稳定层，语音/外部只引用这些） |
 | `config\themes` | ✅ 2026-12-08 补空目录 + `.gitkeep`。`configuration.yaml` 里有 `!include_dir_merge_named themes`，之前目录不存在（当前日志里未见报错，但补齐最稳妥） |
+| **复验（2026-12-13 15:05）** | 32 个 light **全部在线、0 个 unavailable**（`py bridge.py --probe`：3 盏亮 / 29 盏灭）；`GET /` → **200**、`GET /api/` → `API running.`（令牌有效）；容器 `Up 2h`、重启 0 次 |
 
 ### 1.1 宿主机容器环境（2026-12-08 实测，重要）
 

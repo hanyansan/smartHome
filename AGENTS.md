@@ -26,6 +26,10 @@
 - **分工（2026-12-13 实测）**：交互终端与 AI 工具侧用 `pwsh` **7**（`where pwsh` 能解析到
   `C:\Program Files\PowerShell\7\pwsh.exe`）；项目脚本仍由 `powershell.exe` **5.1** 执行——
   `start.bat:9` 与 `install_autostart.ps1:42` 写死了它，把终端默认换成 7 不改变任何脚本行为。
+- **沙箱内这些命令必被拒，别再逐条试探**（2026-12-13 实测）：`docker`（命名管道
+  `permission denied`）、`wsl -l -v`（`Access denied`）、`schtasks` / `Get-ScheduledTask`（`Access denied`；
+  枚举出 0 个任务是**被拦**，不等于任务不存在）、子进程出站 HTTP（`curl` 返回 `http=000`，连 npmjs 也不通）。
+  需要根信息就**一次**提权；需要联网用 harness 的 `web_fetch`。
 - HA `2026.7.4` 在 Docker **bridge** 网络，`8123:8123`（不是 host 网络）
 - **Clash Verge（`127.0.0.1:7897`）必须开着**：Docker Desktop 把容器所有出站流量转给它，
   关了 32 个灯全部 unavailable，`NO_PROXY` 无效。`S12`
