@@ -114,13 +114,13 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 | 软门（DTW 粗筛 + STT 复核） | ✅ 2026-12-13 22:26 | 0.540 直接唤醒；0.616 进软门、whisper 听成「调到的」被拦下 |
 | 场景口令扩展（17 个新意图，累计 23） | ✅ 2026-12-13 22:22 | 最亮/最暗/暖/冷/氛围灯开/关/游戏/影音/全屋关/主卧开/主卧关/书房状态问答，逐句 REST 实测 |
 | 电脑音乐按键 | ✅ 2026-12-13 22:22 | 下一曲/上一曲/声音大/声音小/暂停 → 5 个 `button.pc_*` 时间戳同为 22:22:49 |
+| 开机常驻（登录自启 + 崩溃拉起 + 日志） | ✅ 2026-12-13 22:33 | HKCU Run 值 `SmartHome-PCVoice` = `pythonw.exe tools\pc_voice_supervisor.py`；日志 `logs\pc-voice.log` 有「常听中…」；杀掉 satellite（code=9）→ **3 s 后新 pid 拉起**（测试日志里 29644 → 5888，见 `SKILLS.md` S27） |
 
-### 下一步（2026-12-13 22:26 语音全链路 + 23 个意图已通，新会话从这里接手）
+### 下一步（2026-12-13 22:33 语音全链路 + 23 个意图 + 开机常驻已落地）
 
-1. **开机自启**：`satellite.py` 需要登录后常驻（参照 HASS.Agent 的 Run 项做法）
-2. **可选（平台收尾）**：把主卧灯、衣帽间灯挂到区域（现在靠 `script.voice_light_bedroom_*` 绕开，
+1. **可选（平台收尾）**：把主卧灯、衣帽间灯挂到区域（现在靠 `script.voice_light_bedroom_*` 绕开，
    内置「打开主卧灯」仍失败）；HASS.Agent 里启用 `media_player.pc` → 才能「放某首歌 / 现在放什么」
-3. **可选（能力扩展）**：TTS 回应（piper 容器或小米音箱 `notify..._play_text`）、DSH 桥；
+2. **可选（能力扩展）**：TTS 回应（piper 容器或小米音箱 `notify..._play_text`）、DSH 桥；
    若远场仍不够，评估 **Porcupine**（中文自定义唤醒词，工业级误唤醒率）
 
 > 原卡点已关闭（2026-12-13）：① 现场距离贴阈值 —— 加"首尾静音裁剪"后实测 0.466 / 0.478，
@@ -196,3 +196,4 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 | 2026-12-13 | **P5 端到端打通**：`py satellite.py --once` 两次「小黑小黑」距离 **0.466 / 0.478**（阈值 0.606），识别「打开书房灯」→ HA 回「书房灯已打开」；未触发重录模板。P5 剩场景口令（intent script）与开机常驻 |
 | 2026-12-13 | **P5 场景口令打通**：新增 `custom_sentences/zh-CN/commands.yaml` + `intent_script.yaml`，4 句各回自己的话并执行；修 `scripts.yaml` 电影模式色温 2700→3500（越界会 500 中断，氛围灯不开）。新增 `SKILLS.md` S24 |
 | 2026-12-13 | **P5 唤醒词 + 软门 + 12 个新意图**：唤醒词「小黑小黑」→「小豆豆」（现场 9/10，阈值 0.58）；定位并修掉 `enroll` 把回车键盘声录进模板（S25）；新增软门（0.58–0.66 由 whisper 复核「豆」）；意图扩到 16 个（书房色温/氛围灯/游戏/影音/全屋关/主卧/状态问答/PC 五键）；新增 `SKILLS.md` S25、S26 |
+| 2026-12-13 | **P5 开机常驻**：新增 `tools\pc_voice_supervisor.py`（单实例锁 + 崩溃拉起 3 s 起 30 s 封顶 + `logs\pc-voice.log` UTF-8 轮转 + `--status/--stop`）与 `tools\install_pc_voice_autostart.ps1`（HKCU Run 值 `SmartHome-PCVoice`，写不进回退启动文件夹 `.lnk`，`-StartNow/-Remove`）。实测：22:32 起守护 → satellite 被 `TerminateProcess`（code=9）→ 3 s 后新 pid 恢复；22:33 注册成功后守护以 `pythonw.exe` 起在 `logs\` 落盘。`SKILLS.md` 新增 S27 |

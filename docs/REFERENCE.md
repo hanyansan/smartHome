@@ -416,6 +416,7 @@ docker exec homeassistant python -c "import socket; socket.create_connection(('m
 | 软门 | 距离 `0.58 < d ≤ 0.66` 时把这段音频交给 whisper，转出「豆/兜/逗」才唤醒（`config.json` 的 `gate_threshold`）。硬门不可行：孤立片段 whisper 只有 6/10 听得出（S25） |
 | 实测准确率 | PC 卫星自然语速 10 次：**9/10**，唤醒距离 **0.379–0.471**；「豆豆」2 音节实测 0.554、漏 1/8，被否。浏览器麦克风 small-int8：「打开书房灯」3 次 2~3 次准 |
 | 场景口令 | Assist 内置中文意图不认「阅读模式/电影模式/我要睡觉了/放首歌」等 → `custom_sentences/zh-CN/commands.yaml` 注册意图 + `intent_script.yaml` 落到 `script.voice_*` / `button.pc_*`。**热重载**：`conversation.reload` + `intent_script.reload` + `script.reload`；新集成键首次要重启 HA（S24、S26） |
+| 开机常驻 | `tools\pc_voice_supervisor.py`：单实例锁 + 崩溃拉起（3 s 起，连续「起来就退」退避到 30 s 封顶）+ 日志 `logs\pc-voice.log`（UTF-8，超 2 MB 轮转 `.1.log`）。自启 = HKCU Run 值 **`SmartHome-PCVoice`** = `"pythonw.exe" "<repo>\tools\pc_voice_supervisor.py"`。装卸：`powershell -ExecutionPolicy Bypass -File tools\install_pc_voice_autostart.ps1`（`-StartNow` 立刻起、`-Remove` 卸；Run 写不进自动回退**启动文件夹 `.lnk`**）。判在跑看 `py tools\pc_voice_supervisor.py --status`（锁 + 日志尾），**别用进程列表**（沙箱过滤）。常驻期间别再手动跑 `satellite.py`，会双开麦克风 |
 
 ### 12.1 口令目录（2026-12-13，23 个意图逐个实测）
 

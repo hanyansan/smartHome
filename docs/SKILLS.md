@@ -48,6 +48,7 @@
 | S24 | 说「阅读模式」回"找不到名为 阅读模 的设备"；电影模式只暗不亮；`intent_script.reload` 400 | custom_sentences 语言码 / 色温越界 / 新集成键要重启 |
 | S25 | 唤醒一半说法不灵；模板包络是「咔+停顿+词」；快慢模板互斥 | 回车键声进模板 / 起录条件 / 自然语速单档 |
 | S26 | 句式对了仍"无法理解"；状态问答"意外错误" | `[一][点]` / `on:` 布尔 / stop+action_response |
+| S27 | 装登录自启报 `SecurityException: Requested registry access is not allowed`；守护进程日志一行都写不出 | 沙箱挡 HKCU Run + `logs\` 子目录 / 判在跑别用进程列表 |
 
 ## S01 `.ps1` / `.bat` 必须纯 ASCII
 
@@ -744,6 +745,30 @@ VoiceStudyStatus:
 
 **别再这样做**：只数中文字面、不看 `[]` 包住了几个字；用 `on/off` 当 YAML 键名；在 intent 的 `action`
 里直接引用响应变量。
+
+## S27 装"开机常驻"踩到沙箱三件事（2026-12-13）
+
+**症状**：`tools\install_pc_voice_autostart.ps1` 在 DSH 里跑，`Set-ItemProperty`
+`HKCU:\Software\Microsoft\Windows\CurrentVersion\Run` 抛 `SecurityException: Requested registry access is not allowed`；
+测试时守护进程的 `logs\pc-voice.log` 一行都写不出来（Python 报 `PermissionError: [Errno 13]`）；
+想知道"进程起来没有"，`Get-Process`/`tasklist` 又看不到。
+
+**根因**：DSH 的 `workspace-write` 沙箱**只放行工作区根目录**的文件写（子目录 `logs\` 也拒）并**挡掉注册表写**；
+进程枚举被过滤（见项目 AGENTS.md 红线 7）。这三条都不是脚本 bug。
+
+**做法**
+- 安装这一步**一次**提权跑（`danger-full-access`），或让用户在真终端自己跑：
+  `powershell -ExecutionPolicy Bypass -File tools\install_pc_voice_autostart.ps1 -StartNow`
+- 沙箱内先验证逻辑时用 `--log-dir <工作区根>`，把日志/锁/pid 放到能写的地方，测完删掉：
+  `py tools\pc_voice_supervisor.py --log-dir D:\projects\smarthome`
+- 判断"在不在跑"只看**单实例锁**（`--status` 拿得到锁 = 没在跑）+ **日志尾**，别碰进程列表
+
+**验证**：`Get-ItemPropertyValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' SmartHome-PCVoice`
+回读到 `"pythonw.exe" "…\tools\pc_voice_supervisor.py"`；`logs\pc-voice.log` 里有「常听中…」；
+杀掉 satellite（`TerminateProcess`）后日志出现 `code=9 → 3s 后拉起` 和新的 `satellite pid=`。
+
+**别再这样做**：在沙箱里反复重试写 Run 键 / 写 `logs\`；靠"看到 python 进程"证明守护还活着；
+用 `taskkill` 判断效果（沙箱里同样被拦，`--stop` 走的是停止文件 + 锁）。
 
 ## 附录 A 命令速查（本项目每天都在用）
 
