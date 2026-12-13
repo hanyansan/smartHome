@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import pathlib
 import sys
 import time
 import urllib.error
@@ -34,12 +35,14 @@ import numpy as np
 
 import kws
 
+HERE = pathlib.Path(__file__).resolve().parent
 SR = kws.SR
 BLOCK = int(0.03 * SR)          # 30 ms 一块
 SPEECH_RMS_FLOOR = 0.012        # 低于它当静音（自适应噪声会再抬）
 SILENCE_TO_STOP = 0.70          # 说完后静音多久算一句结束
 MAX_UTTERANCE = 5.0             # 单句最长 5 秒
 WAKE_TIMEOUT = 6.0              # 唤醒后等你开口的时间
+PREBUFFER_SEC = 1.0             # sherpa 唤醒时回填的预缓冲（"连说"要用）
 # 唤醒词是「小豆豆」（2026-12-13 换）；长词优先剥，后面是 STT 常见同音误写
 WAKE_WORDS = ("小豆豆", "豆豆", "兜兜", "逗逗")
 # 软门复核用的字：whisper 对 0.4 s 孤立片段常只吐出「豆豆」或整段听错，
@@ -92,43 +95,59 @@ def beep(ok: bool = True) -> None:
         pass
 
 
+def record_from_stream(
+    stream,
+    threshold: float,
+    start_timeout: float,
+    silence: float = SILENCE_TO_STOP,
+    max_sec: float = MAX_UTTERANCE,
+    prefill: list[np.ndarray] | None = None,
+) -> np.ndarray | None:
+    """在**已打开**的输入流上录一句：开口起录，静音 silence 秒结束。
+
+    prefill：唤醒那一刻的预缓冲（约 1 秒）。sherpa KWS 命中时关键词已经过去，
+    不塞回去的话「小豆豆，打开书房灯」会被切掉开头——这是支持"连说"的关键。
+    """
+    blocks: list[np.ndarray] = list(prefill or [])
+    started = bool(blocks)
+    quiet = 0
+    waited = 0.0
+    quiet_limit = int(silence / 0.03)
+    max_blocks = int(max_sec / 0.03) + len(blocks)
+
+    while True:
+        data, _ = stream.read(BLOCK)
+        mono = data[:, 0].astype(np.float32) / 32768.0
+        rms = float(np.sqrt(np.mean(mono ** 2)))
+
+        if not started:
+            waited += 0.03
+            if rms > threshold:
+                started = True
+                blocks.append(mono)
+            elif waited > start_timeout:
+                return None
+        else:
+            blocks.append(mono)
+            quiet = quiet + 1 if rms <= threshold * 0.7 else 0
+            if quiet >= quiet_limit or len(blocks) >= max_blocks:
+                break
+
+    wave = np.concatenate(blocks) if blocks else np.zeros(0, dtype=np.float32)
+    return wave if wave.size > SR // 4 else None
+
+
 def record_segment(
     threshold: float,
     start_timeout: float,
     silence: float = SILENCE_TO_STOP,
     max_sec: float = MAX_UTTERANCE,
 ) -> np.ndarray | None:
-    """等一句：检测到声音开始收，静音 silence 秒结束。返回 float32 波形或 None。"""
+    """DTW 链路用：自己开流，录一句就关。"""
     import sounddevice as sd
 
-    blocks: list[np.ndarray] = []
-    started = False
-    quiet = 0
-    waited = 0.0
-    quiet_limit = int(silence / 0.03)
-    max_blocks = int(max_sec / 0.03)
-
     with sd.InputStream(samplerate=SR, channels=1, dtype="int16", blocksize=BLOCK) as stream:
-        while True:
-            data, _ = stream.read(BLOCK)
-            mono = data[:, 0].astype(np.float32) / 32768.0
-            rms = float(np.sqrt(np.mean(mono ** 2)))
-
-            if not started:
-                waited += 0.03
-                if rms > threshold:
-                    started = True
-                    blocks.append(mono)
-                elif waited > start_timeout:
-                    return None
-            else:
-                blocks.append(mono)
-                quiet = quiet + 1 if rms <= threshold * 0.7 else 0
-                if quiet >= quiet_limit or len(blocks) >= max_blocks:
-                    break
-
-    wave = np.concatenate(blocks) if blocks else np.zeros(0, dtype=np.float32)
-    return wave if wave.size > SR // 4 else None
+        return record_from_stream(stream, threshold, start_timeout, silence, max_sec)
 
 
 def noise_floor(seconds: float = 1.5) -> float:
@@ -196,12 +215,85 @@ def speak(tts, text: str | None, state: dict) -> None:
         print(f"  播报失败: {exc}")
 
 
+def process_command(cmd_wav: np.ndarray, stt, tts, speak_state: dict, token: str, threshold: float, no_stt: bool) -> None:
+    """一句命令的收尾：转写 → HA → 播报。两个唤醒引擎共用。"""
+    if no_stt:
+        print(f"  收到 {cmd_wav.size / SR:.2f}s 音频（--no-stt，不转写）")
+        return
+    reply = handle_command(cmd_wav, stt, token, threshold)
+    speak(tts, reply, speak_state)
+
+
+def run_dtw(templates, stt, tts, speak_state, token, args, wake, threshold, gate_max, speech_gate) -> int:
+    """旧链路：整段 DTW 比对（分两段说：先唤醒词，再命令）。"""
+    print(f"常听中… 说「{wake}」，然后再说话（Ctrl+C 退出）")
+    while True:
+        wake_wav = record_segment(speech_gate, start_timeout=3600)
+        if wake_wav is None:
+            continue
+
+        # 裁掉首尾静音再比对：不裁会把距离拉高（现场实测 0.61 → 裁完应回到 0.45 左右）
+        wake_wav = kws.trim_silence(wake_wav, threshold=max(0.02, speech_gate * 0.6))
+        dist = kws.score(templates, kws.mfcc(wake_wav))
+        triggered = dist <= threshold
+        note = ""
+        if not triggered and not args.no_stt and dist <= gate_max:
+            heard = stt.transcribe(kws.to_pcm16(wake_wav))
+            triggered = any(hint in heard for hint in WAKE_TEXT_HINTS)
+            note = f"  软门听成 {heard!r} → {'放行' if triggered else '拦下'}"
+        print(f"[{time.strftime('%H:%M:%S')}] 听到一段 {wake_wav.size / SR:.2f}s  "
+              f"距离={dist:.3f} {'★ 唤醒' if triggered else '(不是唤醒词)'}{note}")
+
+        if not triggered:
+            continue
+
+        beep(True)
+        cmd_wav = record_segment(speech_gate, start_timeout=WAKE_TIMEOUT)
+        if cmd_wav is None:
+            print("  …没听到命令，回到常听")
+            beep(False)
+            continue
+        process_command(cmd_wav, stt, tts, speak_state, token, threshold, args.no_stt)
+        if args.once:
+            return 0
+
+
+def run_sherpa(kws_engine, stt, tts, speak_state, token, args, wake, threshold, speech_gate) -> int:
+    """新链路：流式 KWS，唤醒词和命令可以一次说完（预缓冲 1 秒）。"""
+    import sounddevice as sd
+    from collections import deque
+
+    ring: deque = deque(maxlen=int(PREBUFFER_SEC / 0.03))
+    print(f"常听中（sherpa KWS）… 说「{wake}」可以直接连说命令（Ctrl+C 退出）")
+    with sd.InputStream(samplerate=SR, channels=1, dtype="int16", blocksize=BLOCK) as stream:
+        while True:
+            data, _ = stream.read(BLOCK)
+            mono = data[:, 0].astype(np.float32) / 32768.0
+            ring.append(mono)
+            kws_engine.accept(mono)
+            hit = kws_engine.poll()
+            if not hit:
+                continue
+            print(f"[{time.strftime('%H:%M:%S')}] ★ 唤醒（{hit}，预缓冲 {len(ring) * 0.03:.1f}s）")
+            beep(True)
+            cmd_wav = record_from_stream(stream, speech_gate, WAKE_TIMEOUT, prefill=list(ring))
+            ring.clear()
+            if cmd_wav is None:
+                print("  …没听到命令，回到常听")
+                beep(False)
+                continue
+            process_command(cmd_wav, stt, tts, speak_state, token, threshold, args.no_stt)
+            if args.once:
+                return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="PC 语音卫星（唤醒 + 任意语句 → HA）")
     parser.add_argument("--once", action="store_true", help="只跑一轮就退出")
     parser.add_argument("--threshold", type=float, help="覆盖 config.json 里的距离阈值")
     parser.add_argument("--no-stt", action="store_true", help="只做唤醒检测，不调 Whisper")
     parser.add_argument("--no-speak", action="store_true", help="不念 HA 的回复（默认会念）")
+    parser.add_argument("--wake-engine", choices=("dtw", "sherpa"), help="覆盖 config.json 的 wake_engine")
     args = parser.parse_args()
 
     import sounddevice as sd
@@ -211,11 +303,6 @@ def main() -> int:
     cfg = kws.load_config()
     wake = cfg.get("wake_word", "小黑小黑")
     threshold = args.threshold if args.threshold is not None else float(cfg["threshold"])
-
-    templates = kws.keep_best(kws.load_templates(), int(cfg.get("template_limit", 6)))
-    if not templates:
-        print("没有模板：先跑 py enroll.py --word 小黑小黑")
-        return 1
 
     token = get_token()
     if not args.no_stt and not token:
@@ -230,52 +317,42 @@ def main() -> int:
     # 软门上限：比阈值宽 6%（0.623 → 0.660）。只在 --no-stt 之外生效
     gate_max = float(cfg.get("gate_threshold", round(threshold * 1.06, 3)))
 
-    print(f"唤醒词「{wake}」  模板 {len(templates)} 个  阈值 {threshold:.3f}")
-    if not args.no_stt:
-        print(f"软门：{threshold:.3f} < 距离 ≤ {gate_max:.3f} 时请 whisper 复核「豆」")
+    engine = (args.wake_engine or cfg.get("wake_engine", "dtw")).lower()
+    kws_engine = None
+    templates = []
+    if engine == "sherpa":
+        try:
+            from kws_sherpa import SherpaKws
+
+            model_dir = HERE / cfg.get("kws_model_subdir", "models/kws")
+            kws_engine = SherpaKws(
+                model_dir=model_dir,
+                keywords_file=model_dir / "keywords.txt",
+                score=float(cfg.get("kws_score", 1.0)),
+                threshold=float(cfg.get("kws_threshold", 0.25)),
+            )
+            print(f"唤醒引擎：sherpa-onnx KWS（{model_dir}）")
+        except Exception as exc:  # 没装/没模型都退回 DTW，别让卫星起不来
+            print(f"sherpa 唤醒不可用（{exc}）→ 回退 DTW")
+            engine = "dtw"
+    if engine == "dtw":
+        templates = kws.keep_best(kws.load_templates(), int(cfg.get("template_limit", 6)))
+        if not templates:
+            print("没有模板：先跑 py enroll.py --word 小豆豆")
+            return 1
+        print(f"唤醒词「{wake}」  模板 {len(templates)} 个  阈值 {threshold:.3f}")
+        if not args.no_stt:
+            print(f"软门：{threshold:.3f} < 距离 ≤ {gate_max:.3f} 时请 whisper 复核「豆」")
     print(f"环境噪声 rms={floor:.4f} → 说话门限 {speech_gate:.4f}")
     if speak_state["enabled"]:
         print(f"播报：piper 127.0.0.1:{cfg.get('tts_port', 10200)}（不可用会自动降级成只有提示音）")
     else:
         print("播报：关（--no-speak 或 config.json 里 speak=false）")
-    print(f"常听中… 说「{wake}」，然后再说话（Ctrl+C 退出）")
 
     try:
-        while True:
-            wake_wav = record_segment(speech_gate, start_timeout=3600)
-            if wake_wav is None:
-                continue
-
-            # 裁掉首尾静音再比对：不裁会把距离拉高（现场实测 0.61 → 裁完应回到 0.45 左右）
-            wake_wav = kws.trim_silence(wake_wav, threshold=max(0.02, speech_gate * 0.6))
-            dist = kws.score(templates, kws.mfcc(wake_wav))
-            triggered = dist <= threshold
-            note = ""
-            if not triggered and not args.no_stt and dist <= gate_max:
-                heard = stt.transcribe(kws.to_pcm16(wake_wav))
-                triggered = any(hint in heard for hint in WAKE_TEXT_HINTS)
-                note = f"  软门听成 {heard!r} → {'放行' if triggered else '拦下'}"
-            print(f"[{time.strftime('%H:%M:%S')}] 听到一段 {wake_wav.size / SR:.2f}s  "
-                  f"距离={dist:.3f} {'★ 唤醒' if triggered else '(不是唤醒词)'}{note}")
-
-            if not triggered:
-                continue
-
-            beep(True)
-            cmd_wav = record_segment(speech_gate, start_timeout=WAKE_TIMEOUT)
-            if cmd_wav is None:
-                print("  …没听到命令，回到常听")
-                beep(False)
-                continue
-
-            if args.no_stt:
-                print(f"  收到 {cmd_wav.size / SR:.2f}s 音频（--no-stt，不转写）")
-            else:
-                reply = handle_command(cmd_wav, stt, token, threshold)
-                speak(tts, reply, speak_state)
-
-            if args.once:
-                return 0
+        if engine == "sherpa":
+            return run_sherpa(kws_engine, stt, tts, speak_state, token, args, wake, threshold, speech_gate)
+        return run_dtw(templates, stt, tts, speak_state, token, args, wake, threshold, gate_max, speech_gate)
     except KeyboardInterrupt:
         print("\n已退出")
     finally:
