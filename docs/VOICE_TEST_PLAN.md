@@ -1,5 +1,14 @@
 # 语音控制小米灯 测试方案
 
+> ⚠️ **2026-12-13 状态更新（W1–W5 已按新事实修正过一轮，仍有历史残留）**：
+> - 配网热点是 **`shuangxiangyuyin`**，不是 `shengkong`
+> - HA **不会**出现“已发现”卡片（Docker bridge 收不到 mDNS）→ 必须**手动**添加 ESPHome + 填 IP
+> - 触发值是 **UART 帧**（`F4 F5 0D FB` 这种），不是中文口令
+> - 现在有 **17 条命令**，映射表见 `docs/REFERENCE.md` §7；自动化名 `voice_string_to_actions`
+> - 烧录流程见 `docs/REFERENCE.md` §11 + `docs/SKILLS.md` S21/S22
+>
+> W1–W5 的**步骤骨架**仍可用，具体实体名/取值/自动化示例以 REFERENCE 为准。
+
 设备原理与说明书要点见 `docs/VOICE_MODULE_GUIDE.md`。本文只讲**怎么一步步验证**。
 
 - **路线 W（首选）**：设备自带 Wi-Fi/ESPHome → HA，不用 PC 桥、不用串口
@@ -12,20 +21,20 @@
 | 项 | 检查方式 | 期望 |
 |---|---|---|
 | HA 能启动 | `powershell -ExecutionPolicy Bypass -File tools\boot_ha.ps1`（自动起 Clash + Docker + 容器） | `http://localhost:8123` 打开 |
-| HA 版本 | 容器内 `.HA_VERSION` | `2026.7.4` |
+| HA 版本 | 容器内 `.HA_VERSION` | **`2026.12.1`**（2026-12-13 实测；旧记录写的 2026.7.4 已过期） |
 | 灯在线 | 概览里看客厅灯 | 不是 `unavailable` |
 | 长期令牌 | HA → 用户 → 安全 → 长期访问令牌 | ✅ 已 `setx HA_TOKEN "..."`（2026-12-08 验证：probe 拿到 32 个灯） |
 | Python | `py --version` | 3.14.x |
 
-> 2026-12-08 现状：HA `2026.7.4` 已跑通，小米集成重新登录后 32 个灯全部注册
+> 2026-12-08 现状：HA 已跑通，小米集成重新登录后 32 个灯全部注册
 > （清单见 `docs\REFERENCE.md` §2）。启动链路与 Clash 依赖见 `REFERENCE.md` §1.3 / §1.4。
 
 ### W1. 上电 + 配网（设备侧，不需要电脑）
 
 1. USB 给音箱供电
-2. 手机连 `shengkong` 开头的热点（没有就等 30 秒、关开 Wi-Fi 再搜）
+2. 手机连设备热点（**本机实测是 `shuangxiangyuyin`**；说明书旧版写的是 `shengkong` 开头）
 3. 选和 HA 同一路由器的 **2.4G** Wi-Fi，输密码
-4. `shengkong` 消失 = 配网成功
+4. 该热点消失 = 配网成功
 5. 底部小开关要保持在**左侧**（右侧是烧录模式）
 
 ### W2. HA 里添加设备

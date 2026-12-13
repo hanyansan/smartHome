@@ -15,6 +15,10 @@ homeassistant/config/.ha_run.lock
 services/voice-bridge/config.local.json
 *.pem
 *.crt
+# MQTT broker 密码文件与运行数据（2026-12-13 加）
+mosquitto/config/passwd
+mosquitto/data/
+mosquitto/log/
 
 # --- 厂商 SDK 与固件产物（体积大/可再生成，不入库）---
 # 注意：projects/cn/cn.sna 是工程源码（JSON），必须入库，不要忽略

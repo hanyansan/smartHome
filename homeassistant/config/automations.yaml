@@ -1,1 +1,120 @@
-[]
+# 语音口令 -> 动作（2026-12-13 重写，对应 SNR9902VR 新固件）
+#
+# 触发源：sensor.shu_fang_shuangxiangyuyin_voice_command_string
+# 值是 SNR991X 发给 ESP8266 的 UART 原始帧 "F4 F5 <cmd> FB"
+#
+# ★ 编号规律：工具按"列表顺序"重新编号 —— 唤醒词占 1，命令从 2 起。
+#   实测确认（2026-12-13）：阅读模式=0x0D、电影模式=0x0E、全屋关灯=0x12
+#   完整表见 docs/REFERENCE.md 第 7 节。
+#
+# 稳定层只调 script.voice_light_* / script.pc_*，不直接引用 light.* 实体。
+
+- id: voice_string_to_actions
+  alias: 语音口令 -> 动作
+  mode: queued
+  max: 4
+  trigger:
+    - platform: state
+      entity_id: sensor.shu_fang_shuangxiangyuyin_voice_command_string
+  action:
+    - variables:
+        say: "{{ trigger.to_state.state | default('') }}"
+    - choose:
+        # ---- 电脑 / 音乐 ----
+        - conditions: "{{ say == 'F4 F5 02 FB' }}"
+          sequence:
+            - service: button.press
+              target:
+                entity_id: button.pc_media_play_pause
+        - conditions: "{{ say == 'F4 F5 03 FB' }}"
+          sequence:
+            - service: button.press
+              target:
+                entity_id: button.pc_media_next
+        - conditions: "{{ say == 'F4 F5 04 FB' }}"
+          sequence:
+            - service: button.press
+              target:
+                entity_id: button.pc_media_prev
+        - conditions: "{{ say == 'F4 F5 05 FB' }}"
+          sequence:
+            - service: button.press
+              target:
+                entity_id: button.pc_volume_up
+        - conditions: "{{ say == 'F4 F5 06 FB' }}"
+          sequence:
+            - service: button.press
+              target:
+                entity_id: button.pc_volume_down
+        # ---- 书房 ----
+        - conditions: "{{ say == 'F4 F5 07 FB' }}"
+          sequence:
+            - service: script.turn_on
+              target:
+                entity_id: script.voice_light_study_on
+        - conditions: "{{ say == 'F4 F5 08 FB' }}"
+          sequence:
+            - service: script.turn_on
+              target:
+                entity_id: script.voice_light_study_off
+        # ---- 主卧（含衣帽间）----
+        - conditions: "{{ say == 'F4 F5 09 FB' }}"
+          sequence:
+            - service: script.turn_on
+              target:
+                entity_id: script.voice_light_bedroom_on
+        - conditions: "{{ say == 'F4 F5 0A FB' }}"
+          sequence:
+            - service: script.turn_on
+              target:
+                entity_id: script.voice_light_bedroom_off
+        # ---- 走廊 ----
+        - conditions: "{{ say == 'F4 F5 0B FB' }}"
+          sequence:
+            - service: script.turn_on
+              target:
+                entity_id: script.voice_light_hall_on
+        - conditions: "{{ say == 'F4 F5 0C FB' }}"
+          sequence:
+            - service: script.turn_on
+              target:
+                entity_id: script.voice_light_hall_off
+        # ---- 场景 / 调节 ----
+        - conditions: "{{ say == 'F4 F5 0D FB' }}"
+          sequence:
+            - service: script.turn_on
+              target:
+                entity_id: script.voice_light_study_read
+        - conditions: "{{ say == 'F4 F5 0E FB' }}"
+          sequence:
+            - service: script.turn_on
+              target:
+                entity_id: script.voice_light_study_movie
+        - conditions: "{{ say == 'F4 F5 0F FB' }}"
+          sequence:
+            - service: script.turn_on
+              target:
+                entity_id: script.voice_light_goodnight
+        - conditions: "{{ say == 'F4 F5 10 FB' }}"
+          sequence:
+            - service: script.turn_on
+              target:
+                entity_id: script.voice_light_study_step_up
+        - conditions: "{{ say == 'F4 F5 11 FB' }}"
+          sequence:
+            - service: script.turn_on
+              target:
+                entity_id: script.voice_light_study_step_down
+        - conditions: "{{ say == 'F4 F5 12 FB' }}"
+          sequence:
+            - service: script.turn_on
+              target:
+                entity_id: script.voice_light_all_off
+      default:
+        # 唤醒帧(01) / 超时帧(FF) / None 不记日志；其它未映射值才记
+        - condition: template
+          value_template: "{{ say not in ['', 'None', 'unknown', 'unavailable', 'F4 F5 01 FB', 'F4 06 FF FB'] }}"
+        - service: system_log.write
+          data:
+            message: "未映射语音帧：{{ say }}"
+            level: info

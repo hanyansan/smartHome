@@ -34,7 +34,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="轮询 HA 实体状态并打印变化")
     ap.add_argument("--base-url", default=os.environ.get("HA_URL", "http://localhost:8123"))
     ap.add_argument("--token", default=os.environ.get("HA_TOKEN"))
-    ap.add_argument("--match", default="voice", help="entity_id 正则，默认 voice")
+    # 默认值：既能匹配旧的 *_ha_voice_string，也能匹配本项目的 *_voice_command_string
+    ap.add_argument("--match", default="voice|shuangxiangyuyin",
+                    help="entity_id 正则，默认 voice|shuangxiangyuyin")
     ap.add_argument("--interval", type=float, default=0.5, help="轮询间隔秒，默认 0.5")
     args = ap.parse_args()
 

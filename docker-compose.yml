@@ -25,3 +25,19 @@ services:
       - NO_PROXY=localhost,127.0.0.1,homeassistant.local,.local,.mi.com,.xiaomi.com,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12
       - no_proxy=localhost,127.0.0.1,homeassistant.local,.local,.mi.com,.xiaomi.com,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12
       - TZ=Asia/Shanghai
+
+  # MQTT broker for HASS.Agent (Windows companion app, 2026-12-13)
+  # HA container reaches it as host "mosquitto" (compose default network).
+  # HASS.Agent on Windows reaches it as 127.0.0.1:1883.
+  mosquitto:
+    container_name: mosquitto
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
+    environment:
+      - TZ=Asia/Shanghai

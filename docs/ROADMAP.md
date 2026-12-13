@@ -39,7 +39,23 @@
 ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.ps1` 已改为**检测不到 7897 就自动
 拉起 Clash Verge**。完整时间线与自查命令见 `docs/REFERENCE.md` §1.3 / §1.4。
 
-## P1 让语音真的控灯（下一步，等设备通电）
+## ✅ P1 已完成（2026-12-13）：语音真的控灯
+
+**实际结果**（详见 `docs\REFERENCE.md` §3 / §7 / §10、`docs\SKILLS.md` S21–S23）：
+
+- 设备：`shuangxiangyuyin`，ESP8266(ESPHome) + **SNR9902VR**，IP `192.168.31.188`，串口 `COM6`
+- HA 接入：**手动**添加 ESPHome（Docker bridge 收不到 mDNS，没有"已发现"卡片）
+- 烧录：用 `SnanerSpeechTools 2.3.0` 把 **17 条命令词**烧进模块（芯片选 `SNR9902VR`、
+  声学模型 `CN-1.3-V00969`、授权音色）→ 上电播「启动」
+- 触发：`sensor.shu_fang_shuangxiangyuyin_voice_command_string` 的值变化，
+  值形如 `F4 F5 0D FB`；**工具按列表顺序重编号**（唤醒 `01`，命令 `02`–`12`）
+- 已落地：`automation.yu_yin_kou_ling_dong_zuo` 把 17 个帧映射到
+  书房 / 主卧（含衣帽间）/ 走廊 / 阅读模式 / 电影模式 / 睡觉 / 全屋关灯 / 电脑媒体与音量
+- 电脑侧：媒体控制走 **HASS.Agent + Mosquitto**（2026-12-13 起），自研 `services\pc-media\`
+  保留作回退
+
+> 下面这段是 2026-12-08 写的原始计划与验收，**保留作历史对照**（其中"6 个按钮 + `HA Voice String`"
+> 与实际不符，见 `REFERENCE.md` §3）。
 
 前置：设备通电 + 配网。**其余全通了**（HA 启动、长期令牌、REST 控制链路
 ✅ 2026-12-08 23:54 实测：`bridge.py --probe` 拿到 **32 个 light 实体**，见 `docs\VOICE_TEST_PLAN.md` S1）。
@@ -62,7 +78,13 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 若第 2 步发现固件没有"亮度/书房"类口令 → 转 P1'（唯一需要改固件的分支），
 此时"必须开 PC"已不是代价（见 `docs\ARCHITECTURE.md` 4.1）。
 
-## P1'（条件触发）改固件加口令：路线 S
+## ✅ P1' 已完成（2026-12-13）：改固件加口令（路线 S）
+
+**结果**：17 词词表已烧录成功，工程文件 `firmware\voice-snr991x\projects\cn-voice-v1\cn-voice-v1.sna`。
+踩坑与正确做法固化在 `docs\SKILLS.md` **S21**（芯片型号 `SNR9902VR` + 声学模型 `CN-1.3-V00969` +
+授权音色；底部开关与 BOOT 无关）和 **S22**（工具按列表顺序重编号，不按 `.sna` 的 `cmd_XXX`）。
+
+> 原计划的步骤保留如下，作为**背景资料**（实际执行时的分支与它不同）。
 
 - 拨底部开关到右侧 → 进烧录模式（PDF 第 5 页："右拨动再烧录"）
 - 用 `firmware\voice-snr991x\sdk\SnanerSpeechTools\snaner-app.exe` 打开
@@ -120,3 +142,4 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 | 2026-12-08 | 修 hosts 回归：早前一次"整文件重写"抹掉了 Docker Desktop 的 3 条记录，且 `Set-Content` 被 Defender 锁、**hosts 被截成 0 字节**；`tools\add_ha_local_hosts.ps1` 改为「先备份 → 写 `.tmp-write` → 原子 `Move-Item` → 回读校验」，并把 4 条记录 + 代理旁路 `*.local` 一起维护（`<local>` 不匹配带点域名，`homeassistant.local:8123` 曾 502）。修完实测 hosts 1099 B / 4 条、`http://homeassistant.local:8123/` = **200** |
 | 2026-12-08 | 装 **Git for Windows 2.56.1**（新增 `tools\install_git.ps1`：GitHub 直下 71.8 MB → Inno `/VERYSILENT`，提权 18 秒装完）；`git init -b main` + 首次提交 **`725403d`**（152 文件 / 61317 行；身份 `hanyansan <hanyansan126@126.com>` 仅局部配置）；盘点 Docker 安装遗留：`docker system df` 可回收 **0 B**、无 `.dmp`/残留安装包，清掉 `%TEMP%` 的 Git 安装包与 3 个空目录 |
 | 2026-12-08 | **文档收口：新增 `docs\SKILLS.md`（踩坑卡片 S01–S20）+ `.clinerules\smarthome-ops.md`**（Cline 每次会话自动加载的六条红线）。内容是从 `ARCHITECTURE` §7/§8、`REFERENCE` §1.1/§1.3/§1.4/§1.6、本文件 P0.5/P4 里重复出现过的坑抽出来固化的：PS 5.1 纯 ASCII、变量名大小写、hosts 原子替换、`<local>` 不匹配带点域名、Git 走 443、PATH 继承、`.gitattributes`、敏感审计、WSL 官方 MSI、Docker 容器强制走代理、镜像源、令牌只放环境变量、小米集成「配置」入口、2.4G、清磁盘判据、401 实测吊销、数字来自命令、串口独占。README 入口表与 `ARCHITECTURE` 目录树已同步 |
+| 2026-12-13 | **P1 / P1' 同时完成**：配网（热点 `shuangxiangyuyin`）→ HA **手动**添加 ESPHome → 实测帧 → 烧录 **17 词**（芯片 `SNR9902VR`、声学模型 `CN-1.3-V00969`、授权音色）→ 自动化 `voice_string_to_actions` 映射 17 条 → 电脑媒体改走 **HASS.Agent + Mosquitto**。新增 `SKILLS.md` **S21–S23**；`REFERENCE.md` §3/§5/§7/§9/§10 重写 |

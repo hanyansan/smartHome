@@ -7,14 +7,15 @@
 
 | 项 | 值 |
 |---|---|
-| Home Assistant | `2026.7.4`（`homeassistant\config\.HA_VERSION`） |
+| Home Assistant | `2026.12.1`（`homeassistant\config\.HA_VERSION`，2026-12-13 核对；旧记录写的 `2026.7.4` 已过期） |
 | Xiaomi Home 集成 | `v0.4.7`（custom_components\xiaomi_home） |
 | 容器状态 | ✅ **运行中**（2026-12-08 22:57 重建，`http://localhost:8123` 返回 HTTP 200；23:25 小米集成重新登录成功）；上一份停机日志停在 `2026-08-01 16:35` |
 | 端口 | HA `8123`，compose 用 **bridge + `"8123:8123"` 端口映射**（**不是** host 网络，原因见 §1.1 最后两行） |
-| MQTT | 未安装（P2 再考虑） |
+| MQTT | ✅ **2026-12-13 建立**：`mosquitto` 容器（`eclipse-mosquitto:2`，1883）+ HA「MQTT」集成 + Windows 端 HASS.Agent 2.2.1，详见 §10 |
 | Music Assistant | 未安装（P3） |
-| `automations.yaml` / `scenes.yaml` | 空 |
-| `scripts.yaml` | 6 个 `script.voice_light_*`（稳定层，语音/外部只引用这些） |
+| `automations.yaml` | **1 条**：`voice_string_to_actions`（17 条语音帧 → 灯/PC 动作，2026-12-13 重写；旧名 `voice_string_to_lights` 已废弃，实体在注册表里显示为 `unavailable`） |
+| `scenes.yaml` | 空 |
+| `scripts.yaml` | **19 个** `script.voice_light_*`（全屋/客厅/书房/主卧/走廊、阅读/电影/睡觉/亮度步进；稳定层）。**原来的 5 个 `pc_*` 信箱脚本已于 2026-12-13 删除**，PC 控制走 HASS.Agent 的 `button.pc_*` |
 | `config\themes` | ✅ 2026-12-08 补空目录 + `.gitkeep`。`configuration.yaml` 里有 `!include_dir_merge_named themes`，之前目录不存在（当前日志里未见报错，但补齐最稳妥） |
 | **复验（2026-12-13 15:05）** | 32 个 light **全部在线、0 个 unavailable**（`py bridge.py --probe`：3 盏亮 / 29 盏灭）；`GET /` → **200**、`GET /api/` → `API running.`（令牌有效）；容器 `Up 2h`、重启 0 次 |
 
@@ -23,7 +24,7 @@
 | 项 | 值 |
 |---|---|
 | Windows | Windows 11 Pro 26H2（`10.0.26300.9818`），主机名 `DESKTOP-GDULQ8U`，用户 `hanya`（本地管理员） |
-| 网卡 / IP | Ethernet `192.168.31.212`（2.5 Gbps 有线，Wi-Fi 未连接），网关 `192.168.31.1`（小米路由器） |
+| 网卡 / IP | Ethernet（2.5 Gbps 有线，Wi-Fi 未连接），网关 `192.168.31.1`（小米路由器）。**IP 走 DHCP**：2026-12-08 是 `.212`，2026-12-13 是 `.213` |
 | 系统代理 | Clash `127.0.0.1:7897`（`ProxyEnable=1`）。`ProxyOverride` 已补 **`*.local`** —— Windows 的 `<local>` **不匹配带点**的主机名，不补的话 `http://homeassistant.local:8123/` 会被送进代理返回 **502**（走 IP 是 200）。`tools\add_ha_local_hosts.ps1` 会自动维护这条旁路 |
 | hosts | `tools\add_ha_local_hosts.ps1`（自提权、幂等、写完回读）维护 4 条：`homeassistant.local` + Docker Desktop 的 `host.docker.internal` / `gateway.docker.internal` / `kubernetes.docker.internal`。**不要用 `Set-Content` 重写整个 hosts**：Defender 锁文件时写入失败会把 hosts 截成 **0 字节**（2026-12-08 事故，已修复） |
 | **Docker** | 原状态 ❌ 不存在（已卸载）。**2026-12-08 22:14 已重装 Docker Desktop 4.102.0 + docker CLI 29.10.1** |
@@ -177,21 +178,34 @@ docker exec homeassistant sh -c "grep -c ERROR /config/home-assistant.log; grep 
 > 来源：`.storage\core.entity_registry` + `core.device_registry` + `core.area_registry`（2026-12-08 解析）
 > 这 4 个雷士设备每个暴露 2 个 light（主灯 + 氛围灯），别当成两盏不同的灯。
 
-## 3. 语音设备（厂商说明书截图 + HA 设备页）
+## 3. 语音设备（2026-12-13 实测。**当天已换烧新固件**，下表是换完之后的现状）
 
 | 项 | 值 |
 |---|---|
-| HA 集成 | ESPHome（`homeassistantvoice`） |
-| 设备名 / 型号 | `Homeassistantvoice` / `d1_mini`（ESP8266） |
-| 固件 | ESPHome `2026.3.3 (2026-04-19)` |
-| MAC | `A4:CF:12:C6:A0:4E` |
-| 配网热点 | `shengkong…`（2.4G only） |
-| 默认唤醒词 | 小肚小肚 / 小肚你好 / 肚肚你好 |
-| 暴露实体 | 按钮：Full volume、Lowest volume、Volume up、Volume down、Send Reminder、Send Warning；传感器：`HA Voice String` |
-| 触发方式 | `HA Voice String` 状态变化（说明书："每次声控的时候这个值会变动"） |
-| 烧录模式 | 音箱底部小开关**向右拨**再烧录，烧完拨回 |
+| HA 集成 | ESPHome，**手动添加**（主机 `192.168.31.188`、端口 `6053`、未设加密密钥）。HA 在 Docker bridge 里收不到 mDNS，**不会出现"已发现"卡片** |
+| 设备原始名 / 实体前缀 | `shuangxiangyuyin` / `shu_fang_shuangxiangyuyin`（用户命名：书房 + 原始名） |
+| MAC | `F4:CF:A2:F8:7B:AA`（`f4:cf:a2` 是 Espressif OUI） |
+| IP | `192.168.31.188`（书房 → 经 `.170` 无线子节点桥接；同网段内搬动后 DHCP 仍给同一地址） |
+| 配网热点 | **`shuangxiangyuyin`** —— 不是说明书写的 `shengkong`（两台是两个版本） |
+| 加密方式 | 路由器 2.4G = `psk2`（WPA2-PSK），`wifimode=11ax`，信道 2 |
+| 芯片（烧录时选） | **`SNR9902VR`** + 声学模型 **`CN-1.3-V00969`** + 授权音色（选带红色 `NEW` 的会合成失败）。见 §11 |
+| 唤醒词 / 回复 | `小肚小肚` → 回 **「在」**；命令窗口 **8 秒**，超时回「再见」并发 `F4 06 FF FB`；开机提示 **「启动」**（旧固件是「欢迎使用」，这是最快的新旧判据） |
+| 暴露实体（4 个） | `sensor.*_voice_command_string`（值为 UART 原始帧）、`switch.*_led`、`button.*_send_reminder`、`button.*_send_warning`。**没有音量按钮**，也没有 `HA Voice String` 这个名字 |
+| 触发方式 | `sensor.shu_fang_shuangxiangyuyin_voice_command_string` 的状态变化，值是 `F4 F5 <cmd> FB` 形式的 hex 串 |
+| 唤醒帧 | **`F4 F5 01 FB`**（新固件；换固件前是 `03`） |
+| 17 条命令帧 | 见 §7 的表（工具按**列表顺序**编号：唤醒 1、命令从 2 起） |
+| 烧录模式 | ❌ **底部小开关与 BOOT 无关**（拨动时串口 0 字节、HA 不掉线、照常播报）。烧录靠工具自动完成，见 §11 |
+
+> 说明书那台（PDF 截图）是 **ESPHome `2026.3.3` / MAC `A4:CF:12:C6:A0:4E` / 6 个按钮 / `HA Voice String`**；
+> 本项目这台是另一个版本（4 个实体、传感器叫 `Voice Command String`）。**照说明书抄命令词会全部失败**——词表是实测出来的。
+>
+> **换固件前**那台的状态（历史对照）：唤醒帧 `03`，只认「打开所有灯光」(`0A`) / 「关闭所有灯光」(`0B`)，
+> 其余词（最大音量/最大亮度/打开灯光…）全部不识别。
 
 ## 4. 固件工程侧（SNR991X / `projects\cn`）
+
+> **本项目实际在用的工程是 `projects\cn-voice-v1\cn-voice-v1.sna`（17 词，芯片 `SNR9902VR`）**，
+> 见 §11。下面这张表描述的是厂商示例工程 `projects\cn`，仅作参考。
 
 | 项 | 值 |
 |---|---|
@@ -203,13 +217,15 @@ docker exec homeassistant sh -c "grep -c ERROR /config/home-assistant.log; grep 
 | 帧（SDK 生成代码） | `F4 06 <cmd_id> FB`（第二字节是长度） |
 | 命令 ID 1–12 | 见 `firmware\voice-snr991x\README.md` 第 3 节 |
 
-## 5. 本机串口（2026-12-08）
+## 5. 本机串口（2026-12-13 复测）
 
 | 项 | 值 |
 |---|---|
-| 现有串口 | `COM4 — USB Serial Device`（`Win32_SerialPort.Status = OK`） |
-| 打开结果 | `PermissionError(13) / Access to the port 'COM4' is denied`（被占用） |
-| 结论 | 语音设备当时**未连接**；COM4 属于其它设备，抓包/烧录前要关掉占用它的程序 |
+| 现有串口 | `COM4`（`USB VID:PID=1B3F:0123`）、`COM6`（`USB VID:PID=1A86:7522`，CH34x） |
+| `COM4` | 仍被别的程序占用：`PermissionError(13) / Access is denied`（2026-12-08 就如此）。**不是音箱** |
+| `COM6` | **就是音箱的 UART**：9600 8N1 打开成功，`py tools\vmup_monitor.py --port COM6 --raw` 抓到的帧与 HA 传感器值**完全一致** |
+| 抓到的序列（2026-12-13 16:04-16:06） | `F4 F5 03 FB`（唤醒）→ 9 秒后 `F4 06 FF FB`（超时）；命令帧出现在唤醒后 3 秒左右，如 `F4 F5 0A FB` |
+| 注意事项 | 抓包和烧录**不能同时**：同一个口只能一个进程占用 |
 
 ## 6. 局域网扫描（2026-12-08 22:0x）
 
@@ -224,22 +240,51 @@ docker exec homeassistant sh -c "grep -c ERROR /config/home-assistant.log; grep 
 | **开放 8123（HA）** | **无** |
 | mDNS（`_esphomelib/_http/homeassistantvoice`） | 0 条响应（可能被 Windows 防火墙挡，或设备不在网段） |
 | 结论 | ① 局域网里没有正在运行的 HA；② **语音音箱当时还没有出现在这个网段**（用户已配网、热点已消失，但扫不到） |
+| **复扫（2026-12-13）** | 音箱已配网并在书房：`192.168.31.188:6053` **开放**；路由器 `devicelist` 里名字 `shuangxiangyuyin`、挂在子节点 `D4:53:2A:40:D9:FD`（`.170`）下 |
 
 > 音箱找不到时的排查顺序见 `docs\VOICE_MODULE_GUIDE.md` 第 10 节。
+>
+> **沙箱限制（2026-12-13 实测）**：`Test-Connection` / 子进程 `ping` 报
+> `An exception occurred during a Ping request`，所以 `lan_find_esphome.py --sweep` 与
+> `port_scan.py --discover` 的 ping 阶段在 DSH 沙箱里**全部无效**（ARP 只填到 14 条）。
+> 可用的替代：纯 TCP connect 扫 `6053/80/8123/3232`（能从 ARP 侧确认对方存在），
+> 或用路由器 API（见 §9）读 `devicelist`。
 
-## 7. 实测记录（待填，设备到手后按顺序补）
+## 7. 实测记录：17 条命令的帧表（2026-12-13 烧录后实测）
 
+传感器：`sensor.shu_fang_shuangxiangyuyin_voice_command_string`（值 = UART 原始帧）。
+串口交叉验证：`COM6`，9600 8N1，`py tools\vmup_monitor.py --port COM6 --raw`。
 
-| 日期 | 口令 | `HA Voice String` 取值 | 备注 |
+**编号规则**：工具按**列表顺序**重新编号（唤醒占 `1`，命令从 `2` 起），**不认 `.sna` 里的 `cmd_XXX`**（S22）。
+
+| 帧 | 口令（`/` 同义词） | HA 动作脚本 | 实测 |
 |---|---|---|---|
-| | 小肚小肚（唤醒） | | |
-| | 最大音量 | | |
-| | 最小音量 | | |
-| | 增大音量 | | |
-| | 减小音量 | | |
-| | 最大亮度 | | 若没有此口令 → 走路线 S 改固件 |
-| | 最小亮度 | | |
-| | UART 抓帧 | | `vmup_monitor.py --raw` 原始字节 |
+| `F4 F5 01 FB` | 唤醒 `小肚小肚` | （忽略） | ✅ 每次唤醒都发 |
+| `F4 F5 02 FB` | 播放歌曲 / 播放音乐 | `script.pc_play_pause` | ✅ |
+| `F4 F5 03 FB` | 下一曲 / 下一首 | `script.pc_next` | — |
+| `F4 F5 04 FB` | 上一曲 / 上一首 | `script.pc_prev` | — |
+| `F4 F5 05 FB` | 电脑大声点 / 音量大点 | `script.pc_volume_up` | — |
+| `F4 F5 06 FB` | 电脑小声点 / 音量小点 | `script.pc_volume_down` | — |
+| `F4 F5 07 FB` | 书房开灯 / 开书房灯 | `script.voice_light_study_on` | — |
+| `F4 F5 08 FB` | 书房关灯 / 关书房灯 | `script.voice_light_study_off` | — |
+| `F4 F5 09 FB` | 主卧开灯 / 开主卧灯 | `script.voice_light_bedroom_on`（主卧灯 + 衣帽间） | — |
+| `F4 F5 0A FB` | 主卧关灯 / 关主卧灯 | `script.voice_light_bedroom_off` | — |
+| `F4 F5 0B FB` | 走廊开灯 / 开走廊灯 | `script.voice_light_hall_on`（4 筒灯） | — |
+| `F4 F5 0C FB` | 走廊关灯 / 关走廊灯 | `script.voice_light_hall_off` | — |
+| `F4 F5 0D FB` | 阅读模式 / 书房阅读 | `script.voice_light_study_read`（100% + 5000K，氛围灯灭） | ✅ |
+| `F4 F5 0E FB` | 电影模式 / 观影模式 | `script.voice_light_study_movie`（15% + 2700K，氛围灯亮） | ✅ |
+| `F4 F5 0F FB` | 我要睡觉啦 / 睡觉了 | `script.voice_light_goodnight`（全屋灭 → 主卧 10%） | — |
+| `F4 F5 10 FB` | 更亮 / 亮一点 | `script.voice_light_study_step_up`（+20%） | — |
+| `F4 F5 11 FB` | 更暗 / 暗一点 | `script.voice_light_study_step_down`（−20%） | — |
+| `F4 F5 12 FB` | 全屋关灯 / 都关掉 | `script.voice_light_all_off` | ✅ |
+| `F4 06 FF FB` | （8 秒无有效命令） | （忽略） | ✅ |
+
+自动化：`automation.yu_yin_kou_ling_dong_zuo`（`mode: queued`，`max: 4`）。
+端点确认（2026-12-13）：说「播放歌曲」后，`script.pc_play_pause.last_triggered` 与
+`automation...last_triggered` 同步更新。
+
+> **换固件前**（历史对照）：唤醒帧 `03`，只认「打开所有灯光」(`0A`) /「关闭所有灯光」(`0B`)；
+> 当时自动化叫 `voice_string_to_lights`，管书房灯。
 
 ## 8. Xiaomi 集成参数与实体统计（2026-12-08 核对）
 
@@ -273,3 +318,84 @@ docker exec homeassistant sh -c "grep -c ERROR /config/home-assistant.log; grep 
 `sets an entity ID ... which is not a valid entity domain` 的 WARNING 就是这个原因，
 HA **2027.5.0** 之后会失效。届时只需要改 `scripts.yaml` 内部的 `light.*` 引用，
 外部（语音、自动化、桥）只认 `script.voice_*`，不受影响。
+
+## 9. 小米路由器 API（2026-12-13 实测，只读；排障用）
+
+两台小米路由器，**都是 Wi-Fi 7 全屋路由 BE3600 Pro，组了无线 mesh**：
+
+| | `192.168.31.1` | `192.168.31.170` |
+|---|---|---|
+| 型号 / 角色 | `RN04` / 主节点（`mode=0`，`locale=客厅`） | `RN01` / 无线子节点（`mode=1`，`link_type=wireless`） |
+| 名字 | `青三山` | `rn01_minet_4578`（默认名，未改） |
+| 固件 | 1.0.94 | 1.0.74 |
+| 客户端 | 直连 11 台 | 11 台（桥接，IP 仍是 `192.168.31.x`） |
+
+**免登录接口**（不需要 stok，直接 GET）：
+
+- `GET /cgi-bin/luci/api/xqsystem/init_info` → 型号、`routername`、`romversion`、`features`、`mesh_nodes`
+- `GET /cgi-bin/luci/api/xqsystem/fac_info` → `wl0_ssid` / `wl1_ssid`（2.4G/5G 名字）、`peer1`
+
+**需要 stok**：浏览器登录后台后，地址栏形如 `/cgi-bin/luci/;stok=<32 位十六进制>/web/home`，
+取 `stok=` 后面那串，然后 `GET /cgi-bin/luci/;stok=<stok>/api/<下面这些>`：
+
+| 路径 | 内容 |
+|---|---|
+| `misystem/devicelist` | 客户端列表：`name` / `mac` / `ip` / `online` / `isap` / `parent` |
+| `misystem/status` | 汇总计数（`count.all` / `count.online`） |
+| `misystem/topo_graph` | 拓扑：`leafs[].link_type=wireless` + `mode=1` 即无线子节点 |
+| `xqnetwork/wifi_detail_all` | 两个频段的 `ssid` / `channel` / `wifimode` / `ax` / `encryption` / `kickthreshold`。**响应里含 `password` 字段，打印前必须滤掉** |
+| `xqnetwork/lan_info` / `wan_info` | LAN 网段与 WAN 状态 |
+
+本固件**没有**的路径（404，别浪费时间）：`misystem/band_list`、`xqnetwork/wifi_filter`、
+`misystem/access_control`、`xqsystem/get_mac_filter`。
+
+两个坑（都踩过）：
+
+1. **Windows 侧必须加 `-NoProxy`**：Clash 全局代理会把 `http://192.168.31.x/` 送进代理，
+   返回 **502 Bad Gateway**（`Invoke-WebRequest` 默认读系统代理）。
+2. 子节点的 `devicelist` 可能是 **0 条**、`wan_info` 显示 `link=0` 无 IP —— 那是无线子节点的
+   正常表现，**不代表它没工作**；判断拓扑要看 `topo_graph`。
+
+## 10. MQTT（Mosquitto 容器 + HASS.Agent，2026-12-13 建立）
+
+| 项 | 值 |
+|---|---|
+| 容器 | `eclipse-mosquitto:2`，服务名/容器名 **`mosquitto`**，`restart: unless-stopped`，端口 `1883:1883` |
+| 网络 | 与 HA 同在 compose 默认网络 `smarthome_default`；HA 内解析 `mosquitto` → `172.18.0.x` |
+| 配置 | `mosquitto/config/mosquitto.conf`；账号密码文件 `mosquitto/config/passwd`（**不入库**，见 `.gitignore`） |
+| 账号 | `hasha` / 当前为临时简单密码（打通链路用，之后可换） |
+| HA 集成 | 「MQTT」→ Broker 填 **`mosquitto`**（**不是** `127.0.0.1`，那是容器自己）+ `1883` + `hasha` + 密码 |
+| Windows 侧 | HASS.Agent 填 **`127.0.0.1:1883`**（走宿主机端口映射） |
+
+**两个必踩的坑**（详见 `SKILLS.md` S23）：
+
+1. `passwd` 由容器内 root 创建是 `600` → broker（uid 1883）读不了 → `docker exec mosquitto sh -c "chmod 644 /mosquitto/config/passwd"`。
+2. `log_dest` 必须 `stdout`；写文件时真正错误藏在挂载文件里，`docker logs` 只剩启动几行。
+
+**验证**：
+
+```powershell
+docker logs --tail 20 mosquitto                                   # 应有 Opening ipv4 listen socket on port 1883
+docker exec homeassistant python -c "import socket; socket.create_connection(('mosquitto',1883),3); print('tcp ok')"
+```
+
+## 11. 烧录要点（SnanerSpeechTools 2.3.0，2026-12-13 成功）
+
+**工程**：`firmware\voice-snr991x\projects\cn-voice-v1\cn-voice-v1.sna`（17 词）。
+**注意**：工程必须放在**带 `Code\` 子目录**的位置，否则编译报 `'AppMain' undeclared`
+（工具会把 `user_function.c` / `user_header.h` 写成 0 字节）。
+
+| 设置项 | 必须值 |
+|---|---|
+| 芯片型号 | **`SNR9902VR`**（模板默认是 `SNR9912VR`，选错 → 93% 处 `复位失败`） |
+| 声学模型 | **`CN-1.3-V00969`** |
+| 发音人 | 选**不带红色 `NEW`** 的授权音色（未授权 → TTS 合成失败 → 固件“哑巴”） |
+| 串口 | `UART0` / `9600` / 头 `0xF4 0xF5` / 尾 `0xFB` |
+
+**流程**：设置改型号+模型 → 确定 → `Ctrl+S` 保存 → **生成/编译**（等「一键生成成功」）→ **下载**（等 100%）→ 拔插 USB → 听 **「启动」**。
+
+**回滚限制**：工具**没有**“从设备读取”功能（字符串里没有任何 backup/read-back），
+原厂那套「打开/关闭所有灯光」固件**无法恢复**，只能重烧我们自己的工程。
+
+**烧录不依赖底部小开关**（实测它与 BOOT 无关）；运行固件也不实现 VMUP v2 的
+`0x95 复位` / `0x97 进升级`（发了无响应）。

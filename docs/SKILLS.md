@@ -42,6 +42,9 @@
 | S18 | "这个密钥应该已经吊销了吧" | 用 API 实测 401 |
 | S19 | 文档里的数字前后不一致 / 体积都是估的 | 数字必须来自命令输出 |
 | S20 | 串口 `Access is denied` / `PermissionError(13)` | COM 口独占 |
+| S21 | 烧录卡在 93% 报 `复位失败 / 型号不是 SNR9912VR`；或烧完设备不发声、串口 0 字节 | 芯片型号 / 声学模型 / 授权音色 |
+| S22 | 明明写了 `cmd_015`，实际发出的帧却是 `0x0D` | 工具**按列表顺序重编号**（唤醒 1，命令从 2 起） |
+| S23 | mosquitto 容器 `Restarting (13)`；HA 加 MQTT 报 `Failed to connect` / `not authorised` | passwd 权限 / `log_dest file` |
 
 ## S01 `.ps1` / `.bat` 必须纯 ASCII
 
@@ -446,6 +449,10 @@ docker compose config | Select-String image
 
 ## S16 局域网扫不到音箱 / 没有 6053
 
+> **2026-12-13 补充**：本项目这台设备的配网热点是 **`shuangxiangyuyin`**（不是 `shengkong`，
+> 两台是不同版本），IP `192.168.31.188`；另外**沙箱里 `ping`/`Test-Connection` 被拒**，
+> `port_scan.py --discover` 的 ping 阶段在这台机器上无效，改用纯 TCP connect 扫 `6053/80/8123`。
+
 **症状**：音箱已配网（`shengkong…` 热点消失、有欢迎语），但
 `py tools\port_scan.py --discover 192.168.31 -t 0.4` 扫不到 6053，`lan_find_esphome.py` 也没结果。
 
@@ -570,6 +577,72 @@ IDE 的串口插件、上一次没退干净的 `bridge.py`、某些 USB 转串�
 
 **别再这样做**：反复重试打开；或改代码加 `try/except` 把错误吞掉假装成功。
 
+## S21 烧录：芯片型号 / 声学模型 / 授权音色（2026-12-13）
+
+**症状**：工具跑到 `93%` 报 `找不到设备，可能原因1:复位失败,重新操作一 2:接入设备型号不是 SNR9912VR`。
+拨底部小开关（左/右）、拔插电源、换数据线**全部无效**；把型号错的固件烧进去之后，设备**不发声、
+串口 0 字节**（看起来像砖）。
+
+**根因**（四个叠在一起，缺一条都不成）：
+1. **芯片型号选错**：模板工程是 `SNR9912VR`，这台实际是 **`SNR9902VR`** → 分区表对不上，93% 收不了尾。
+2. **声学模型要跟着芯片走**：9902 配 **`CN-1.3-V00969`**（9912 是 `V00874`）。
+3. **音色未授权**：`voice_settings.selected_voice` 若选了带红色 `NEW` 标记的音色，TTS 合成失败 →
+   固件没有播报音，表现为“哑巴”。选**不带 NEW** 的基础音色。
+4. **底部开关与 BOOT 无关**（实测：拨动时串口 0 字节、HA 不掉线、照常播「欢迎使用」）→
+   别指望拨开关进烧录模式。
+
+**做法**：工具 → 设置 → **工程设置**：芯片 `SNR9902VR` + 声学模型 `CN-1.3-V00969` → 确定 →
+（发音人换授权音色）→ **生成/编译** → **下载**。成功后拔插 USB（开关拨回左边）。
+
+**验证**：① 上电听 **「启动」**（不是「欢迎使用」）；② 说唤醒词，HA 里出现 `F4 F5 01 FB`
+（新固件唤醒帧是 `01`，旧的是 `03`）。
+
+**别再这样做**：型号/音色没确认就反复烧；或靠“拨开关 + 拔插”去满足工具的复位步骤
+（这台设备的运行固件**不实现** VMUP v2 的 `0x95 复位` / `0x97 进升级`，发了无响应）。
+
+## S22 厂商工具会重编号，不按 `.sna` 里的 `cmd_XXX`
+
+**症状**：工程文件里写的是 `cmd_015 阅读模式`，实际说「阅读模式」发出的帧却是 **`0x0D`**。
+
+**根因**：SnanerSpeechTools **按列表顺序重新编号**：唤醒词占 `1`，命令从 **`2`** 开始。
+`.sna` 里写的 `cmd_XXX` 只是标识，不是最终帧号。
+
+**做法**：以「列表顺序 + 2」为准。本项目实测（2026-12-13）：
+`播放歌曲 02 / 下一曲 03 / 上一曲 04 / 电脑大声点 05 / 电脑小声点 06 / 书房开灯 07 /
+书房关灯 08 / 主卧开灯 09 / 主卧关灯 0A / 走廊开灯 0B / 走廊关灯 0C / 阅读模式 0D /
+电影模式 0E / 我要睡觉啦 0F / 更亮 10 / 更暗 11 / 全屋关灯 12`，唤醒 `01`。
+
+**验证**：说一条看一帧（`py tools\ha_state_watch.py --match shuangxiangyuyin`），和上表对照。
+
+**别再这样做**：把 `.sna` 的 `cmd_XXX` 当帧号直接写进自动化。
+
+## S23 Mosquitto 在 Docker Desktop（Windows 挂载）下起不来
+
+**症状**：`docker ps` 里 `mosquitto` 状态 `Restarting (13)`；`docker logs` 只反复打印
+`Info: running mosquitto as user: mosquitto` 和 `Restored 0 ...`；HA 添加 MQTT 集成报
+`Failed to connect`，broker 日志 `Client ... disconnected: not authorised`。
+
+**根因**：
+1. `passwd` 是容器内**以 root** 创建的（`-rw-------`），而 broker 以 `mosquitto`（uid 1883）运行 →
+   `password-file: Error: Unable to open pwfile`。
+2. `log_dest file /mosquitto/log/mosquitto.log` 把**真正的错误**写进挂载文件，stdout 只剩启动几行，
+   排错全靠猜。
+
+**做法**
+```powershell
+# 建账号时显式指定 entrypoint（否则参数会被镜像 entrypoint 吞掉）
+docker run --rm -it --entrypoint mosquitto_passwd -v "${PWD}\mosquitto\config:/m" eclipse-mosquitto:2 -c /m/passwd hasha
+# 补权限
+docker exec mosquitto sh -c "chmod 644 /mosquitto/config/passwd"
+```
+`mosquitto.conf` 里用 **`log_dest stdout`**（不要写文件）。
+
+**验证**：`docker logs mosquitto` 出现 `Opening ipv4 listen socket on port 1883`；
+`docker exec homeassistant python -c "import socket;socket.create_connection(('mosquitto',1883),3)"` 不报错；
+HA 里 MQTT 集成提交成功。
+
+**别再这样做**：用 `log_dest file` + Windows 挂载的组合；或在 `passwd` 600 权限下反复重启容器。
+
 > 新卡片追加到 `S20` 之后、附录 A 之前。
 
 ## 附录 A 命令速查（本项目每天都在用）
@@ -632,3 +705,4 @@ docker ps; docker exec homeassistant cat /config/.HA_VERSION
 | 日期 | 变更 |
 |---|---|
 | 2026-12-08 | 首版：从 `ARCHITECTURE.md` §7/§8、`REFERENCE.md` §1.1/§1.3/§1.4/§6、`ROADMAP.md` P0.5/P4 的维护记录里抽出重复踩过的 20 个坑，固化为 S01–S20 卡片；同时把 `.clinerules\smarthome-ops.md` 指向本文（新会话自动加载"红线 6 条"） |
+| 2026-12-13 | 新增 S21（烧录：芯片型号/声学模型/授权音色 + 开关与 BOOT 无关）、S22（工具按列表顺序重编号）、S23（Mosquitto 在 Windows 挂载下的 passwd 权限 + `log_dest` 坑）；索引表补 3 行 |

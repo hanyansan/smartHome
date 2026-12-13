@@ -1,8 +1,13 @@
 # SmartHome 目标架构（以 Home Assistant 为中枢）
 
+> ⚠️ **2026-12-13 状态更新**：本文写作时设备还是“HA 自动发现的 `homeassistantvoice`（6 个按钮 +
+> `HA Voice String`）”，实际那台是 `shuangxiangyuyin`（4 个实体，触发值是 UART 帧 `F4 F5 <cmd> FB`），
+> 且已换烧 17 词固件。**当前事实以 `docs/REFERENCE.md` §3/§7/§10/§11 与 `docs/SKILLS.md` S21–S23 为准**；
+> 本文的**分层设计仍有效**，涉及具体实体名/口令的部分请对照上述文档。
+
 本文档定义项目的长期结构与分层，回答"什么东西放在哪里"。这是设计基线，
 实施进度以 `docs/ROADMAP.md` 为准。**踩过的坑与排障动作集中在 `docs/SKILLS.md`
-（S01–S20：编码、hosts、代理 502、Git 443、WSL、Docker 代理、令牌、小米集成、
+（S01–S23：编码、hosts、代理 502、Git 443、WSL、Docker 代理、令牌、小米集成、
 扫不到设备、清磁盘、串口独占…），本文不复述具体命令。**
 
 ## 1. 设计原则
@@ -69,7 +74,7 @@ D:\projects\smarthome\
 │   ├─ ROADMAP.md                # 阶段与验收
 │   ├─ VOICE_MODULE_GUIDE.md     # ★ 语音设备说明书解读 + 使用步骤
 │   ├─ VOICE_TEST_PLAN.md        # 语音链路测试步骤
-│   ├─ SKILLS.md                 # ★ 踩坑卡片 S01–S20（症状/根因/做法/验证/别再这样做）
+│   ├─ SKILLS.md                 # ★ 踩坑卡片 S01–S23（症状/根因/做法/验证/别再这样做）
 │   ├─ voice-manual\             # 说明书文字层 + 33 张截图（3.3 MB 证据留档）
 │   └─ REFERENCE.md              # 环境实测、32 个灯实体 ID、集成参数、协议记录
 │
@@ -267,5 +272,3 @@ C 只在 A/B 都不满足时考虑。
 | 4 | 设备放哪个房间、谁供电、是否要 PC 常开 | 决定后续是否做 MQTT/独立硬件 |
 | 5 | 语音控制"全部灯"还是先指定一两盏 | script 粒度（当前 6 个脚本含 `all` 和客厅） |
 | 6 | 是否要设备断网可用（纯局域网） | ESPHome 本身是局域网，但要断网实测确认 |
-
-

@@ -1,32 +1,21 @@
-# SmartHome 项目规则（Cline 每次会话自动加载）
+# SmartHome 项目规则（Cline 入口）
 
-项目：`d:\projects\smarthome` —— 以 Home Assistant 为中枢，语音模块（ESP8266/ESPHome + SNR991X）
-控 32 个小米灯。**文档索引见 `README.md`，踩坑方案见 `docs/SKILLS.md`。**
+> **2026-12-13 起，规则的唯一权威是仓库根目录的 `AGENTS.md`**（DSH 每次会话自动加载：
+> 七条红线 + 环境事实 + 常用入口 + 维护记录）。
+> 本文件**不再维护规则正文**，避免两处漂移（见 `AGENTS.md` 与 `docs/SKILLS.md` 附录 B 的维护约定）。
 
-## 六条红线（违反过，代价很大）
+## 七条红线（摘要，全文与理由见 `AGENTS.md`）
 
-1. **`.ps1` / `.bat` / `.cmd` 只写纯 ASCII**（中文→乱码/语法错，PS 5.1 按 GBK 读无 BOM 文件）。`SKILLS.md` S01
-2. **绝不用 `Set-Content` 重写整个 hosts**。只能"确保某几条存在"的幂等编辑：
-   备份 → 写 `.tmp-write` → `Move-Item -Force` 原子替换 → 回读校验。`S05`
-3. **HA 令牌只放环境变量 `HA_TOKEN`**；`config.json` 保持 `PUT_...` 占位；不写进任何入库文件。`S14`
-4. **不要引用 `light.xiaomi_*`**（实体 ID 会变）。稳定层只有 `script.voice_*`。
-5. **敏感红线不许 `git add -f`**：`.storage/`、`secrets.yaml`、`key.json`、`*.db`、`logs/`、`sdk/`、`*.bin`。`S10`
-6. **PowerShell 变量名不分大小写**：循环变量加前缀（`$hostName`），别用 `$name` 遮蔽外层 `$Name`。`S04`
+1. `.ps1` / `.bat` / `.cmd` **只写纯 ASCII**（PS 5.1 按 GBK 读无 BOM 文件）→ `SKILLS.md` S01
+2. 绝不用 `Set-Content` 重写整个 hosts，只能幂等编辑 + 原子替换 + 回读校验 → `S05`
+3. HA 令牌只放环境变量 `HA_TOKEN`，不写进任何入库文件 → `S14`
+4. 外部只引用 `script.voice_*`；`light.*` 只允许出现在 `scripts.yaml` 内部
+5. 敏感项不许 `git add -f`：`.storage/`、`secrets.yaml`、`key.json`、`*.db`、`logs/`、`sdk/`、`*.bin` → `S10`
+6. PowerShell 变量名不分大小写，循环变量加前缀 → `S04`
+7. **状态判断只用“有出处的证据”**：沙箱里进程列表被过滤、`ping` 被拒、输入注入无效
 
-## 环境事实
+## 要查细节时
 
-- Windows 11 + PowerShell **5.1** + 控制台 **GBK 936** + Python **3.14.4**（`py`）+ Git 2.56.1
-- HA `2026.7.4` 在 Docker **bridge** 网络，`8123:8123`（不是 host 网络）
-- **Clash Verge（`127.0.0.1:7897`）必须开着**：Docker Desktop 把容器所有出站流量转给它，
-  关了 32 个灯全 unavailable，`NO_PROXY` 无效。`S12`
-- `homeassistant.local` 依赖 hosts + 代理旁路 `*.local`（`<local>` 不匹配带点域名 → 502）。`S05` `S06`
-- Git 走 SSH：`~/.ssh/config` 把 `github.com` 指向 `ssh.github.com:443`（22 不通，HTTPS+GCM 不可用）。`S07`
-- 语音设备是双芯片，HA 自动发现为 ESPHome `homeassistantvoice`；触发点是
-  `sensor.homeassistantvoice_ha_voice_string` 的状态变化。ESP8266 **只支持 2.4G**。`S16`
-
-## 干活方式
-
-- 改脚本前先静态解析（`Parser::ParseFile`，见 `S02`）；改完**跑一次幂等路径 + 回读校验**才算完成。
-- 文档里的每个数字来自命令输出并带日期（`S19`）；同一事实只维护一处，别处写「见 X 节」。
-- 不确定就查 `docs/SKILLS.md` 的索引表（S01–S20：编码、hosts、代理、Git、WSL、Docker、令牌、
-  小米集成、扫不到设备、清磁盘、串口独占…），别凭记忆猜。
+- 踩坑与排障：`docs/SKILLS.md`（S01–S23）
+- 硬数据（实体 ID、IP、帧表、烧录要点）：`docs/REFERENCE.md`
+- 阶段与验收：`docs/ROADMAP.md`

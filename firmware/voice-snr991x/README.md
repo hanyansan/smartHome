@@ -1,5 +1,9 @@
 # voice-snr991x —— SNR991X 离线语音工程
 
+> ⚠️ **2026-12-13**：本项目实际在用的工程是 **`projects\cn-voice-v1\`**（17 词，
+> 芯片 **SNR9902VR** + 声学模型 **CN-1.3-V00969** + 授权音色），烧录/回滚要点见
+> `docs\REFERENCE.md` §11 与 `docs\SKILLS.md` S21/S22。下文里的 `projects\cn\` 是厂商示例工程（芯片 `SNR9912VR`）。
+
 > 2026-12-08 从 `D:\projects\smarthome\语音识别\` 迁入，目录已改 ASCII 名。
 > 设备用法（配网、烧录、HA 里怎么出现）见 `docs\VOICE_MODULE_GUIDE.md`。
 

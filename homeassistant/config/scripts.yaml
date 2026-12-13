@@ -114,7 +114,132 @@ voice_light_study_dim:
       data:
         brightness_pct: 10
 
-# ---- 电脑音乐：等 HASS.Agent 或 Music Assistant 接入后取消注释并填入实体 ID ----
+# ---- 主卧（2026-12-13 加：语音说"主卧开灯/关灯"用；衣帽间筒灯暂不纳入）----
+voice_light_bedroom_on:
+  alias: 语音-主卧灯开
+  icon: mdi:bed
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id:
+          - light.xiaomi_cn_2148768229_thin02_s_2_light
+          - light.xiaomi_cn_2142166577_btlm2_s_2_light
+
+voice_light_bedroom_off:
+  alias: 语音-主卧灯关
+  icon: mdi:bed-empty
+  mode: single
+  sequence:
+    - service: light.turn_off
+      target:
+        entity_id:
+          - light.xiaomi_cn_2148768229_thin02_s_2_light
+          - light.xiaomi_cn_2142166577_btlm2_s_2_light
+
+# ---- 走廊（4 个筒灯，2026-12-13 按烧录词表加）----
+voice_light_hall_on:
+  alias: 语音-走廊灯开
+  icon: mdi:ceiling-light-multiple
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id:
+          - light.xiaomi_cn_2141588574_btlm2_s_2_light
+          - light.xiaomi_cn_2103017148_btlm2_s_2_light
+          - light.xiaomi_cn_2103083684_btlm2_s_2_light
+          - light.xiaomi_cn_2103050811_btlm2_s_2_light
+
+voice_light_hall_off:
+  alias: 语音-走廊灯关
+  icon: mdi:ceiling-light-multiple-outline
+  mode: single
+  sequence:
+    - service: light.turn_off
+      target:
+        entity_id:
+          - light.xiaomi_cn_2141588574_btlm2_s_2_light
+          - light.xiaomi_cn_2103017148_btlm2_s_2_light
+          - light.xiaomi_cn_2103083684_btlm2_s_2_light
+          - light.xiaomi_cn_2103050811_btlm2_s_2_light
+
+# ---- 书房模式 / 亮度步进（2026-12-13）----
+# 氛围灯只有 on/off，没有亮度色温，所以模式里单独开关它
+voice_light_study_read:
+  alias: 语音-书房阅读模式
+  icon: mdi:book-open-page-variant
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id: light.leishi_cn_2028314155_fgl_s_2_light
+      data:
+        brightness_pct: 100
+        color_temp_kelvin: 5000
+    - service: light.turn_off
+      target:
+        entity_id: light.leishi_cn_2028314155_fgl_s_4_ambient_light
+
+voice_light_study_movie:
+  alias: 语音-书房电影模式
+  icon: mdi:movie-open
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id: light.leishi_cn_2028314155_fgl_s_2_light
+      data:
+        brightness_pct: 15
+        color_temp_kelvin: 2700
+    - service: light.turn_on
+      target:
+        entity_id: light.leishi_cn_2028314155_fgl_s_4_ambient_light
+
+voice_light_study_step_up:
+  alias: 语音-书房亮一点
+  icon: mdi:brightness-6
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id: light.leishi_cn_2028314155_fgl_s_2_light
+      data:
+        brightness_step_pct: 20
+        transition: 0.5
+
+voice_light_study_step_down:
+  alias: 语音-书房暗一点
+  icon: mdi:brightness-4
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id: light.leishi_cn_2028314155_fgl_s_2_light
+      data:
+        brightness_step_pct: -20
+        transition: 0.5
+
+voice_light_goodnight:
+  alias: 语音-我要睡觉啦
+  icon: mdi:weather-night
+  mode: single
+  sequence:
+    - service: script.turn_on
+      target:
+        entity_id: script.voice_light_all_off
+    - delay: "00:00:01"
+    - service: light.turn_on
+      target:
+        entity_id: light.xiaomi_cn_2148768229_thin02_s_2_light
+      data:
+        brightness_pct: 10
+
+# ---- 电脑控制 ----
+# 2026-12-13 起改由 HASS.Agent 接管：语音 → automation → button.pc_*
+# （此前的 5 条"信箱脚本" + services\pc-media\agent.py 轮询方案已弃用，保留在 git 历史里）
+#
+# 以后想直接调 PC 播放器，用 HASS.Agent Integration 提供的 media_player.pc：
 # voice_media_play_pause:
 #   alias: 语音-播放暂停
 #   sequence:
@@ -135,4 +260,3 @@ voice_light_study_dim:
 #     - service: media_player.volume_up
 #       target:
 #         entity_id: media_player.pc
-
