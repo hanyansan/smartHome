@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""PC 语音卫星：常听 → 唤醒词 → 录一句话 → Whisper 转文字 → 交给 HA。
+
+设计（2026-12-13）：
+  1) 麦克风常听，只做「能量 + DTW 模板」判断，音频不上传、不转写
+  2) 命中唤醒词 → 响一声提示音 → 录你说的那句话（静音自动停）
+  3) 那句话送本地 Whisper（wyoming）转文字
+  4) 文字（去掉唤醒词）POST 给 HA 的 conversation/process，由 HA 判断该做什么
+     —— 以后要接 DSH，只改 send_to_ha() 这一处
+
+用法：
+    py satellite.py                # 常驻：喊「小黑小黑」→ 说命令
+    py satellite.py --once         # 只跑一轮（测试用）
+    py satellite.py --threshold 0.62
+
+依赖：numpy、sounddevice（已装）；HA_TOKEN 需在用户环境变量里。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+import numpy as np
+
+import kws
+
+SR = kws.SR
+BLOCK = int(0.03 * SR)          # 30 ms 一块
+SPEECH_RMS_FLOOR = 0.012        # 低于它当静音（自适应噪声会再抬）
+SILENCE_TO_STOP = 0.70          # 说完后静音多久算一句结束
+MAX_UTTERANCE = 5.0             # 单句最长 5 秒
+WAKE_TIMEOUT = 6.0              # 唤醒后等你开口的时间
+WAKE_WORDS = ("小黑", "小嘿", "晓黑", "小黒", "小嗨")
+
+
+# ------------------------------------------------------------------ HA 调用
+def get_token() -> str | None:
+    token = os.environ.get("HA_TOKEN")
+    if token:
+        return token
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+            value, _ = winreg.QueryValueEx(key, "HA_TOKEN")
+            return value or None
+    except OSError:
+        return None
+
+
+def send_to_ha(text: str, token: str, base: str = "http://127.0.0.1:8123") -> str:
+    """把一句话交给 HA Assist 判断并执行，返回 HA 的回应文字。
+
+    以后要接 DSH：把这里的 URL/载荷换成 DSH 的桥即可，其余代码不用动。
+    """
+    payload = json.dumps({"text": text, "language": "zh-CN"}).encode("utf-8")
+    req = urllib.request.Request(
+        base.rstrip("/") + "/api/services/conversation/process?return_response",
+        data=payload,
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = json.load(resp)
+    try:
+        return data["service_response"]["response"]["speech"]["plain"]["speech"]
+    except (KeyError, TypeError):
+        return json.dumps(data, ensure_ascii=False)[:200]
+
+
+# ------------------------------------------------------------------ 录音工具
+def beep(ok: bool = True) -> None:
+    try:
+        import winsound
+
+        winsound.Beep(880 if ok else 440, 90)
+    except Exception:
+        pass
+
+
+def record_segment(
+    threshold: float,
+    start_timeout: float,
+    silence: float = SILENCE_TO_STOP,
+    max_sec: float = MAX_UTTERANCE,
+) -> np.ndarray | None:
+    """等一句：检测到声音开始收，静音 silence 秒结束。返回 float32 波形或 None。"""
+    import sounddevice as sd
+
+    blocks: list[np.ndarray] = []
+    started = False
+    quiet = 0
+    waited = 0.0
+    quiet_limit = int(silence / 0.03)
+    max_blocks = int(max_sec / 0.03)
+
+    with sd.InputStream(samplerate=SR, channels=1, dtype="int16", blocksize=BLOCK) as stream:
+        while True:
+            data, _ = stream.read(BLOCK)
+            mono = data[:, 0].astype(np.float32) / 32768.0
+            rms = float(np.sqrt(np.mean(mono ** 2)))
+
+            if not started:
+                waited += 0.03
+                if rms > threshold:
+                    started = True
+                    blocks.append(mono)
+                elif waited > start_timeout:
+                    return None
+            else:
+                blocks.append(mono)
+                quiet = quiet + 1 if rms <= threshold * 0.7 else 0
+                if quiet >= quiet_limit or len(blocks) >= max_blocks:
+                    break
+
+    wave = np.concatenate(blocks) if blocks else np.zeros(0, dtype=np.float32)
+    return wave if wave.size > SR // 4 else None
+
+
+def noise_floor(seconds: float = 1.5) -> float:
+    """开机测一下环境噪声，用于自适应门限。"""
+    import sounddevice as sd
+
+    n = int(seconds / 0.03)
+    vals = []
+    with sd.InputStream(samplerate=SR, channels=1, dtype="int16", blocksize=BLOCK) as stream:
+        for _ in range(n):
+            data, _ = stream.read(BLOCK)
+            mono = data[:, 0].astype(np.float32) / 32768.0
+            vals.append(float(np.sqrt(np.mean(mono ** 2))))
+    return float(np.percentile(vals, 90))
+
+
+# ------------------------------------------------------------------ 主流程
+def strip_wake(text: str) -> str:
+    cleaned = text.strip(" ，,。.！!？?")
+    for word in WAKE_WORDS:
+        for _ in range(2):  # 「小黑小黑」会出现两次
+            if cleaned.startswith(word):
+                cleaned = cleaned[len(word):].lstrip(" ，,。.！!？?")
+    return cleaned
+
+
+def handle_command(wav: np.ndarray, stt, token: str, threshold: float) -> None:
+    wav = kws.trim_silence(wav, threshold=0.02)
+    text = stt.transcribe(kws.to_pcm16(wav))
+    print(f"  识别: {text!r}")
+    command = strip_wake(text)
+    if not command:
+        print("  (只有唤醒词，没有命令，忽略)")
+        return
+    try:
+        reply = send_to_ha(command, token)
+        print(f"  HA 回应: {reply}")
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        print(f"  HA 调用失败: {exc}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="PC 语音卫星（唤醒 + 任意语句 → HA）")
+    parser.add_argument("--once", action="store_true", help="只跑一轮就退出")
+    parser.add_argument("--threshold", type=float, help="覆盖 config.json 里的距离阈值")
+    parser.add_argument("--no-stt", action="store_true", help="只做唤醒检测，不调 Whisper")
+    args = parser.parse_args()
+
+    import sounddevice as sd
+    from wyoming_stt import WyomingStt
+
+    cfg = kws.load_config()
+    wake = cfg.get("wake_word", "小黑小黑")
+    threshold = args.threshold if args.threshold is not None else float(cfg["threshold"])
+
+    templates = kws.keep_best(kws.load_templates(), int(cfg.get("template_limit", 6)))
+    if not templates:
+        print("没有模板：先跑 py enroll.py --word 小黑小黑")
+        return 1
+
+    token = get_token()
+    if not args.no_stt and not token:
+        print("缺少 HA_TOKEN（用户环境变量），无法交给 HA")
+        return 1
+
+    stt = WyomingStt()
+    floor = noise_floor()
+    speech_gate = max(SPEECH_RMS_FLOOR, floor * 3)
+
+    print(f"唤醒词「{wake}」  模板 {len(templates)} 个  阈值 {threshold:.3f}")
+    print(f"环境噪声 rms={floor:.4f} → 说话门限 {speech_gate:.4f}")
+    print("常听中… 说「小黑小黑」，然后再说话（Ctrl+C 退出）")
+
+    try:
+        while True:
+            wake_wav = record_segment(speech_gate, start_timeout=3600)
+            if wake_wav is None:
+                continue
+
+            # 裁掉首尾静音再比对：不裁会把距离拉高（现场实测 0.61 → 裁完应回到 0.45 左右）
+            wake_wav = kws.trim_silence(wake_wav, threshold=max(0.02, speech_gate * 0.6))
+            dist = kws.score(templates, kws.mfcc(wake_wav))
+            triggered = dist <= threshold
+            print(f"[{time.strftime('%H:%M:%S')}] 听到一段 {wake_wav.size / SR:.2f}s  "
+                  f"距离={dist:.3f} {'★ 唤醒' if triggered else '(不是唤醒词)'}")
+
+            if not triggered:
+                continue
+
+            beep(True)
+            cmd_wav = record_segment(speech_gate, start_timeout=WAKE_TIMEOUT)
+            if cmd_wav is None:
+                print("  …没听到命令，回到常听")
+                beep(False)
+                continue
+
+            if args.no_stt:
+                print(f"  收到 {cmd_wav.size / SR:.2f}s 音频（--no-stt，不转写）")
+            else:
+                handle_command(cmd_wav, stt, token, threshold)
+
+            if args.once:
+                return 0
+    except KeyboardInterrupt:
+        print("\n已退出")
+    finally:
+        stt.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

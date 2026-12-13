@@ -399,3 +399,18 @@ docker exec homeassistant python -c "import socket; socket.create_connection(('m
 
 **烧录不依赖底部小开关**（实测它与 BOOT 无关）；运行固件也不实现 VMUP v2 的
 `0x95 复位` / `0x97 进升级`（发了无响应）。
+
+## 12. 语音入口：本地 STT + HA Assist（2026-12-13 建立）
+
+| 项 | 值 |
+|---|---|
+| STT 容器 | `whisper`（`rhasspy/wyoming-whisper:latest`），端口 **10300**，模型 **`small-int8`** |
+| 启动参数 | `--model small-int8 --language zh --beam-size 5 --initial-prompt "<家名词表>"`（提示词显著减少「书/输/树」同音错误） |
+| 模型缓存 | `./whisper/data`（不入库）；首次启动下载几百 MB，之后秒级 |
+| HA 集成 | 「Wyoming Protocol」→ Host **`whisper`**、Port `10300` |
+| Assist 管道 | 名称「语音助手」：`language=zh`、`stt_engine=stt.faster_whisper`、`conversation_language=zh-CN`、`prefer_local_intents=true` |
+| 默认管道 | 必须把「语音助手」设为 preferred，否则 Assist 用英文旧管道 |
+| 暴露实体 | Assist 只看"暴露"的实体；默认 0 个。灯要能在语音里用，需暴露 `light` 域 |
+| 文字指令验证 | `POST /api/services/conversation/process?return_response`，body `{"text":"打开书房灯","language":"zh-CN"}` → 回复「书房灯已打开」 |
+| 唤醒词方案 | `services\pc-voice\`：MFCC + 两端锚定余弦 DTW + 模板择优（阈值为余弦距离，~0.6，越小越像） |
+| 实测准确率 | 浏览器麦克风说「打开书房灯」：3 次 2~3 次准（small-int8）；`小肚小肚/小黑小黑` 等专名误识为同音字，靠提示词缓解 |
