@@ -29,6 +29,11 @@ function Say($msg) { Write-Host ("[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $
 if (-not (Test-Path $Sup)) { Say ('missing supervisor: ' + $Sup); exit 1 }
 
 function Get-Pythonw {
+    # After the voice-stack upgrade the satellite runs in services\pc-voice\.venv
+    # (Python 3.13, because sherpa-onnx only ships cp37-cp313 wheels).
+    # Prefer that interpreter; fall back to the system one.
+    $venv = Join-Path $Repo 'services\pc-voice\.venv\Scripts\pythonw.exe'
+    if (Test-Path $venv) { return $venv }
     $pyExe = (& py -c "import sys; print(sys.executable)" 2>$null | Out-String).Trim()
     if (-not $pyExe -or -not (Test-Path $pyExe)) { throw 'cannot resolve python via "py"' }
     $candidate = Join-Path (Split-Path -Parent $pyExe) 'pythonw.exe'

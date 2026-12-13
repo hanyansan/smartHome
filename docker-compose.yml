@@ -55,10 +55,25 @@ services:
     # beam-size 5：短句上 CPU 完全扛得住，准确率比默认 1 高一档
     command: >
       --model small-int8 --language zh --beam-size 5
-      --initial-prompt "小豆豆 豆豆 书房 主卧 走廊 客厅 次卧 厨房 卫生间 阳台 打开 关闭 灯 阅读模式 电影模式 睡觉 全屋关灯 播放歌曲 下一曲 上一曲 声音大一点 声音小一点 调暗 调亮 亮一点 暗一点 亮度"
+      --initial-prompt "小豆豆 豆豆 书房 次卧 主卧 客厅 走廊 厨房 卫生间 阳台 衣帽间 打开 关闭 关掉 调到 最亮 最暗 调亮 调暗 亮一点 暗一点 暖一点 冷一点 氛围灯 灯 亮度 阅读模式 电影模式 游戏模式 影音模式 睡觉 晚安 看书 全屋关灯 全部关灯 放首歌 放音乐 播放音乐 听歌 下一曲 下一首 切歌 上一曲 上一首 暂停 继续 声音大一点 声音小一点 音量加减 多亮 亮不亮"
     ports:
       - "10300:10300"
     volumes:
       - ./whisper/data:/data
+    environment:
+      - TZ=Asia/Shanghai
+
+  # 本地语音合成（Wyoming 协议，10200）——2026-12-13 加，配合 PC 卫星播报
+  # 中文音色 zh_CN-huayan-medium（自然度远好于 Windows SAPI），首次启动下载 ~60 MB 到 ./piper/data
+  # 卫星直接用 wyoming_tts.py 连 127.0.0.1:10200，不经过 HA（也可在 HA 里加入 Wyoming 集成当 tts.piper）
+  piper:
+    container_name: piper
+    image: rhasspy/wyoming-piper:latest
+    restart: unless-stopped
+    command: --voice zh_CN-huayan-medium
+    ports:
+      - "10200:10200"
+    volumes:
+      - ./piper/data:/data
     environment:
       - TZ=Asia/Shanghai

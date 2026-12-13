@@ -155,19 +155,45 @@ def strip_wake(text: str) -> str:
     return cleaned
 
 
-def handle_command(wav: np.ndarray, stt, token: str, threshold: float) -> None:
+def handle_command(wav: np.ndarray, stt, token: str, threshold: float) -> str | None:
+    """转写 + 交 HA。返回 HA 的回复文字（没有命令或调用失败时返回 None）。"""
     wav = kws.trim_silence(wav, threshold=0.02)
     text = stt.transcribe(kws.to_pcm16(wav))
     print(f"  识别: {text!r}")
     command = strip_wake(text)
     if not command:
         print("  (只有唤醒词，没有命令，忽略)")
-        return
+        return None
     try:
         reply = send_to_ha(command, token)
         print(f"  HA 回应: {reply}")
+        return reply
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         print(f"  HA 调用失败: {exc}")
+        return None
+
+
+def speak(tts, text: str | None, state: dict) -> None:
+    """把 HA 的回复念出来（piper，10200）。失败两次就本会话关掉 TTS，不刷屏。"""
+    if not text or tts is None or not state.get("enabled", True):
+        return
+    try:
+        pcm, rate = tts.synthesize(text)
+    except Exception as exc:  # 连接失败/容器没起都走这里
+        state["fails"] = state.get("fails", 0) + 1
+        print(f"  TTS 不可用（第 {state['fails']} 次）: {exc}")
+        if state["fails"] >= 2:
+            state["enabled"] = False
+            print("  TTS 已停用（本会话不再尝试；检查 docker compose up -d piper）")
+        return
+    state["fails"] = 0
+    try:
+        from wyoming_tts import play_pcm
+
+        print(f"  播报 {len(pcm) / 2 / max(rate, 1):.1f}s（{rate} Hz）")
+        play_pcm(pcm, rate)
+    except Exception as exc:
+        print(f"  播报失败: {exc}")
 
 
 def main() -> int:
@@ -175,10 +201,12 @@ def main() -> int:
     parser.add_argument("--once", action="store_true", help="只跑一轮就退出")
     parser.add_argument("--threshold", type=float, help="覆盖 config.json 里的距离阈值")
     parser.add_argument("--no-stt", action="store_true", help="只做唤醒检测，不调 Whisper")
+    parser.add_argument("--no-speak", action="store_true", help="不念 HA 的回复（默认会念）")
     args = parser.parse_args()
 
     import sounddevice as sd
     from wyoming_stt import WyomingStt
+    from wyoming_tts import WyomingTts
 
     cfg = kws.load_config()
     wake = cfg.get("wake_word", "小黑小黑")
@@ -195,6 +223,8 @@ def main() -> int:
         return 1
 
     stt = WyomingStt()
+    speak_state = {"enabled": bool(cfg.get("speak", True)) and not args.no_speak, "fails": 0}
+    tts = WyomingTts(port=int(cfg.get("tts_port", 10200))) if speak_state["enabled"] else None
     floor = noise_floor()
     speech_gate = max(SPEECH_RMS_FLOOR, floor * 3)
     # 软门上限：比阈值宽 6%（0.623 → 0.660）。只在 --no-stt 之外生效
@@ -204,6 +234,10 @@ def main() -> int:
     if not args.no_stt:
         print(f"软门：{threshold:.3f} < 距离 ≤ {gate_max:.3f} 时请 whisper 复核「豆」")
     print(f"环境噪声 rms={floor:.4f} → 说话门限 {speech_gate:.4f}")
+    if speak_state["enabled"]:
+        print(f"播报：piper 127.0.0.1:{cfg.get('tts_port', 10200)}（不可用会自动降级成只有提示音）")
+    else:
+        print("播报：关（--no-speak 或 config.json 里 speak=false）")
     print(f"常听中… 说「{wake}」，然后再说话（Ctrl+C 退出）")
 
     try:
@@ -237,7 +271,8 @@ def main() -> int:
             if args.no_stt:
                 print(f"  收到 {cmd_wav.size / SR:.2f}s 音频（--no-stt，不转写）")
             else:
-                handle_command(cmd_wav, stt, token, threshold)
+                reply = handle_command(cmd_wav, stt, token, threshold)
+                speak(tts, reply, speak_state)
 
             if args.once:
                 return 0
@@ -245,6 +280,8 @@ def main() -> int:
         print("\n已退出")
     finally:
         stt.close()
+        if tts is not None:
+            tts.close()
     return 0
 
 

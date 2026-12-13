@@ -412,8 +412,8 @@ docker exec homeassistant python -c "import socket; socket.create_connection(('m
 | 默认管道 | 必须把「语音助手」设为 preferred，否则 Assist 用英文旧管道 |
 | 暴露实体 | Assist 只看"暴露"的实体；默认 0 个。灯要能在语音里用，需暴露 `light` 域 |
 | 文字指令验证 | `POST /api/services/conversation/process?return_response`，body `{"text":"打开书房灯","language":"zh-CN"}` → 回复「书房灯已打开」 |
-| 唤醒词 | **「小豆豆」**（`services\pc-voice\config.json`）。MFCC + 两端锚定余弦 DTW + **分簇择优**，阈值 **0.58**、模板 **5** 个（2026-12-13 22:11） |
-| 软门 | 距离 `0.58 < d ≤ 0.66` 时把这段音频交给 whisper，转出「豆/兜/逗」才唤醒（`config.json` 的 `gate_threshold`）。硬门不可行：孤立片段 whisper 只有 6/10 听得出（S25） |
+| 唤醒词 | **「小豆豆」**（`services\pc-voice\config.json`）。旧链路：MFCC + 两端锚定余弦 DTW + **分簇择优**，阈值 **0.58**、模板 **5** 个（2026-12-13 22:11）；新链路：sherpa-onnx KWS，见 `docs\VOICE_STACK.md` |
+| 软门 | 距离 `0.58 < d ≤ 0.72` 时把这段音频交给 whisper，转出「豆/兜/逗」才唤醒（`config.json` 的 `gate_threshold`，22:56 由 0.66 放宽）。硬门不可行：孤立片段 whisper 只有 6/10 听得出（S25） |
 | 实测准确率 | PC 卫星自然语速 10 次：**9/10**，唤醒距离 **0.379–0.471**；「豆豆」2 音节实测 0.554、漏 1/8，被否。浏览器麦克风 small-int8：「打开书房灯」3 次 2~3 次准 |
 | 场景口令 | Assist 内置中文意图不认「阅读模式/电影模式/我要睡觉了/放首歌」等 → `custom_sentences/zh-CN/commands.yaml` 注册意图 + `intent_script.yaml` 落到 `script.voice_*` / `button.pc_*`。**热重载**：`conversation.reload` + `intent_script.reload` + `script.reload`；新集成键首次要重启 HA（S24、S26） |
 | 开机常驻 | `tools\pc_voice_supervisor.py`：单实例锁 + 崩溃拉起（3 s 起，连续「起来就退」退避到 30 s 封顶）+ 日志 `logs\pc-voice.log`（UTF-8，超 2 MB 轮转 `.1.log`）。自启 = HKCU Run 值 **`SmartHome-PCVoice`** = `"pythonw.exe" "<repo>\tools\pc_voice_supervisor.py"`。装卸：`powershell -ExecutionPolicy Bypass -File tools\install_pc_voice_autostart.ps1`（`-StartNow` 立刻起、`-Remove` 卸；Run 写不进自动回退**启动文件夹 `.lnk`**）。判在跑看 `py tools\pc_voice_supervisor.py --status`（锁 + 日志尾），**别用进程列表**（沙箱过滤）。常驻期间别再手动跑 `satellite.py`，会双开麦克风 |
@@ -430,9 +430,22 @@ docker exec homeassistant python -c "import socket; socket.create_connection(('m
 | 我要睡觉了 / 全屋关灯 | `voice_light_goodnight` / `voice_light_all_off` |
 | 打开主卧灯 / 关闭主卧灯 | `voice_light_bedroom_on` / `_off` |
 | 书房灯现在多亮 / 亮不亮 / 开着吗 / 亮度多少 | `script.voice_light_study_status` → 模板回复（亮度/色温/氛围灯） |
-| 放首歌 / 播放音乐 / 暂停 / 继续 | `button.pc_media_play_pause` |
-| 下一曲 / 上一曲 | `button.pc_media_next` / `button.pc_media_prev` |
+| 放首歌 / 播放音乐 / 来点音乐 / 听歌 | `button.pc_music_play`（网易云热键，见 §12.2） |
+| 暂停 / 继续 / 暂停播放 | `button.pc_music_toggle` |
+| 下一曲 / 下一首 / 切歌 | `button.pc_music_next` |
+| 上一曲 / 上一首 | `button.pc_music_prev` |
 | 声音大一点 / 声音小一点 | `button.pc_volume_up` / `button.pc_volume_down` |
 
 > 加口令 = 改 `custom_sentences/zh-CN/commands.yaml`（句式）+ `intent_script.yaml`（动作/回复），
 > 复杂动作放 `scripts.yaml`（红线 4：`light.*` 只在那里）。验证一律用 REST 批量打，别靠嘴试。
+
+### 12.2 电脑音乐为什么走网易云热键（2026-12-13 实测）
+
+| 项 | 值 |
+|---|---|
+| 网易云音乐 | `C:\Program Files\NetEase\CloudMusic\cloudmusic.exe`；**不注册 SMTC 媒体会话**（3.1.42 实测：`media.ps1 status` 里 `cloudmusic-session: 0`）→ 媒体键（VK 179/176/177）对它无效 |
+| 全局热键 | 播放/暂停 `Ctrl+Alt+P`、下一首 `Ctrl+Alt+Right`、上一首 `Ctrl+Alt+Left`（网易云自带，设置里要启用） |
+| 脚本 | `services\pc-media\media.ps1`（`launch` / `play` / `next` / `prev`，`-Method hotkey\|smtc\|mediakey`）+ 四个薄封装 `music_play.ps1` / `music_toggle.ps1` / `music_next.ps1` / `music_prev.ps1` |
+| HA 实体 | HASS.Agent 自定义命令（PowerShell 类型，命令=脚本完整路径，名字 `music_*`）→ `button.pc_music_*`；`intent_script.yaml` 的 4 个意图指向它们 |
+| 实测 | 22:43 跑 `music_play.ps1`，正在放的歌变成暂停 = 热键真打到网易云；22:48 REST 打「暂停」「继续」各一次，`button.pc_music_toggle` 的 `last_changed` 更新（两次互相抵消，不改变播放状态） |
+| 已知取舍 | 热键是 toggle：「放首歌」在播放时会变暂停；语音只控网易云，B 站/Chrome 视频不受控（`button.pc_media_*` 仍在，可手动按或做自动化） |

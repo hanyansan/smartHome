@@ -21,6 +21,9 @@ mosquitto/data/
 mosquitto/log/
 # 本地语音识别模型缓存（2026-12-13 加，几百 MB）
 whisper/data/
+# Piper TTS 模型缓存与 KWS 模型（2026-12-13 加，可重新下载）
+piper/data/
+services/pc-voice/models/
 
 # 个人语音模板与校准结果（2026-12-13 加：是本人录音，不入库）
 services/pc-voice/templates/

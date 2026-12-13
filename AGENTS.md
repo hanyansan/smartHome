@@ -66,7 +66,7 @@
   HA 集成里 Broker 填 **`mosquitto`**（不是 127.0.0.1），Windows 侧 HASS.Agent 填 `127.0.0.1`。
   两个坑见 `SKILLS.md` S23（`passwd` 权限、`log_dest` 必须 stdout）。
 - **PC 卫星唤醒词是「小豆豆」**（2026-12-13 起，`services\pc-voice\config.json`），与 ESP8266 固件里的
-  **「小黑小黑」不是同一个词**——两条链路各认各的。阈值 `0.58`、软门上限 `0.66`，细节见 `REFERENCE.md` §12。
+  **「小黑小黑」不是同一个词**——两条链路各认各的。阈值 `0.58`、软门上限 `0.72`，细节见 `REFERENCE.md` §12。
 - **PC 卫星开机常驻（2026-12-13 22:33 起）**：自启是 **HKCU Run 值 `SmartHome-PCVoice`**
   = `pythonw.exe <repo>\tools\pc_voice_supervisor.py`（守护：单实例锁 + 崩溃拉起 + `logs\pc-voice.log`）。
   装/卸用 `tools\install_pc_voice_autostart.ps1`（`-StartNow` / `-Remove`）。

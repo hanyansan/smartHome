@@ -114,7 +114,7 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 | 软门（DTW 粗筛 + STT 复核） | ✅ 2026-12-13 22:26 | 0.540 直接唤醒；0.616 进软门、whisper 听成「调到的」被拦下 |
 | 场景口令扩展（17 个新意图，累计 23） | ✅ 2026-12-13 22:22 | 最亮/最暗/暖/冷/氛围灯开/关/游戏/影音/全屋关/主卧开/主卧关/书房状态问答，逐句 REST 实测 |
 | 电脑音乐按键 | ✅ 2026-12-13 22:22 | 下一曲/上一曲/声音大/声音小/暂停 → 5 个 `button.pc_*` 时间戳同为 22:22:49 |
-| 开机常驻（登录自启 + 崩溃拉起 + 日志） | ✅ 2026-12-13 22:33 | HKCU Run 值 `SmartHome-PCVoice` = `pythonw.exe tools\pc_voice_supervisor.py`；日志 `logs\pc-voice.log` 有「常听中…」；杀掉 satellite（code=9）→ **3 s 后新 pid 拉起**（测试日志里 29644 → 5888，见 `SKILLS.md` S27） |
+| 开机常驻（登录自启 + 崩溃拉起 + 日志） | ✅ 2026-12-13 22:33 | HKCU Run 值 `SmartHome-PCVoice` = `pythonw.exe tools\pc_voice_supervisor.py`；日志 `logs\pc-voice.log` 有「常听中…」；杀掉 satellite（code=9）→ **3 s 后新 pid 拉起**（测试日志里 29644 → 5888，见 `SKILLS.md` S27）；同晚 22:36 守护态现场两遍「小豆豆」距离 **0.523 / 0.514**（阈值 0.58，未走软门），日志有 `★ 唤醒` |
 
 ### 下一步（2026-12-13 22:33 语音全链路 + 23 个意图 + 开机常驻已落地）
 
