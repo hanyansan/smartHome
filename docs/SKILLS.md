@@ -49,6 +49,7 @@
 | S25 | 唤醒一半说法不灵；模板包络是「咔+停顿+词」；快慢模板互斥 | 回车键声进模板 / 起录条件 / 自然语速单档 |
 | S26 | 句式对了仍"无法理解"；状态问答"意外错误" | `[一][点]` / `on:` 布尔 / stop+action_response |
 | S27 | 装登录自启报 `SecurityException: Requested registry access is not allowed`；守护进程日志一行都写不出 | 沙箱挡 HKCU Run + `logs\` 子目录 / 判在跑别用进程列表 |
+| S28 | `pip install sherpa-onnx` 报 no matching distribution；卫星跑在 3.14 上用不了新唤醒 | sherpa 只有 cp313 轮子 / 用 miniconda 3.13 建 venv / 沙箱 pip 无网 |
 
 ## S01 `.ps1` / `.bat` 必须纯 ASCII
 
@@ -769,6 +770,29 @@ VoiceStudyStatus:
 
 **别再这样做**：在沙箱里反复重试写 Run 键 / 写 `logs\`；靠"看到 python 进程"证明守护还活着；
 用 `taskkill` 判断效果（沙箱里同样被拦，`--stop` 走的是停止文件 + 锁）。
+
+## S28 换唤醒引擎：sherpa-onnx 只有 cp313 轮子（2026-12-13）
+
+**症状**：想给卫星换 sherpa-onnx 的 KWS 唤醒，`py -m pip install sherpa-onnx` 直接
+`ERROR: No matching distribution found`；就算装上，卫星进程跑在 3.14 上也 import 不到。
+
+**根因**（两条，缺一不可解）：
+1. sherpa-onnx 官方 Python 轮子只到 **cp37–cp313**，本项目默认解释器是 **3.14.4**；
+2. DSH 沙箱里 **pip 无网**（子进程出站被拒，`curl` 回 `http=000`）→ 装包必须用户在真终端跑。
+
+**做法**（项目已固化成脚本）
+- 本机有 **miniconda 3.13.12**（`C:\ProgramData\miniconda3\python.exe`，自带 pip 26.0.1）→
+  `python -m venv services\pc-voice\.venv`，依赖装在 venv 里；
+- `tools\pc_voice_supervisor.py` 起 satellite 时**优先用 venv 的 python**（`child_python()`），
+  `tools\install_pc_voice_autostart.ps1` 也优先 venv 的 `pythonw.exe`；
+- 一键装：`powershell -ExecutionPolicy Bypass -File tools\setup_voice_stack.ps1`
+  （piper 容器 → venv+pip → 38 MB 模型 + 词表 → 自检；幂等，`-Force` 重下模型）。
+
+**验证**：`services\pc-voice\.venv\Scripts\python.exe -c "import sherpa_onnx"` 不报错；
+`py tools\voice_check.py` 的 C 段显示 `[ok] sherpa-onnx`、模型三项齐、`keywords.txt` 存在。
+
+**别再这样做**：在 3.14 里硬装 sherpa（conda 建 3.11 也行，但没必要——本机已有 3.13）；
+把 `.venv\` 提交进库（`.gitignore` 已有 `.venv/`）；在沙箱里反复试 `pip install`。
 
 ## 附录 A 命令速查（本项目每天都在用）
 

@@ -27,7 +27,9 @@
 
 ## 环境事实
 
-- Windows 11 + 控制台 **GBK 936** + Python **3.14.4**（`py`）+ Git **2.56.1**
+- Windows 11 + 控制台 **GBK 936** + Python **3.14.4**（`py`）+ Git **2.56.1**；
+  另有 **miniconda 3.13.12**（`C:\ProgramData\miniconda3\python.exe`）——
+  语音卫星的 venv 用它（sherpa-onnx 只到 cp313，`SKILLS.md` S28）
 - PowerShell 两个都在：**5.1**（`C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe`，项目脚本与 `.bat` 用它）
   和 **7.6.11**（`C:\Program Files\PowerShell\7\pwsh.exe`，AI 工具侧用它，原生 UTF-8）
 - **分工（2026-12-13 实测）**：交互终端与 AI 工具侧用 `pwsh` **7**（`where pwsh` 能解析到
@@ -79,9 +81,10 @@
 
 - 改脚本前先静态解析（`Parser::ParseFile`，见 `S02`）；改完**跑一次幂等路径 + 回读校验**才算完成。
 - 文档里的每个数字来自命令输出并带日期（`S19`）；同一事实只维护一处，别处写「见 X 节」。
-- 不确定就查 `docs/SKILLS.md` 的索引表（S01–S27：编码、hosts、代理、Git、WSL、Docker、令牌、
+- 不确定就查 `docs/SKILLS.md` 的索引表（S01–S28：编码、hosts、代理、Git、WSL、Docker、令牌、
   小米集成、扫不到设备、清磁盘、串口独占、烧录型号/音色、工具重编号、mosquitto、
-  Assist 场景口令（语言码/色温/`[一][点]`/`on:` 布尔）、唤醒模板污染、常驻安装的沙箱坑…），别凭记忆猜。
+  Assist 场景口令（语言码/色温/`[一][点]`/`on:` 布尔）、唤醒模板污染、常驻安装的沙箱坑、
+  换唤醒引擎要 3.13 venv…），别凭记忆猜。
 - **新逻辑优先 Python**（`tools\` 惯例：标准库 + 可选 pyserial）；`.ps1` 只做系统层
   （提权 / hosts / 计划任务 / 等端口），保持 5.1 + 纯 ASCII。只有交互层需要 7。
   **例外**：Windows 媒体会话（SMTC / WinRT）只能用 `powershell.exe` 5.1 跑，PowerShell 7 不支持。
@@ -109,3 +112,4 @@ powershell -ExecutionPolicy Bypass -File services\pc-media\media.ps1 status   # 
 | 2026-12-13 | P5 场景口令落地：新增 `custom_sentences/zh-CN` + `intent_script.yaml` 事实（热重载 `conversation.reload`、新集成键首次需重启）；`SKILLS` 索引范围改 S01–S24 |
 | 2026-12-13 | P5 语音链路收尾：PC 卫星唤醒词改「小豆豆」（阈值 0.58、软门 0.66）、`enroll` 修掉回车键声污染（S25）、意图扩到 23 个（S26）；`SKILLS` 索引范围改 S01–S26 |
 | 2026-12-13 | P5 开机常驻：新增 `tools\pc_voice_supervisor.py`（守护）+ `tools\install_pc_voice_autostart.ps1`（HKCU Run，回退启动文件夹），实测崩溃拉起；环境事实补常驻事实；`SKILLS` 新增 S27、索引范围改 S01–S27 |
+| 2026-12-13 | P5 语音栈升级开跑：设计 `docs\VOICE_STACK.md`；新增 `piper` 服务、`wyoming_tts.py`、`kws_sherpa.py`、`tools\voice_check.py`（自检）、`tools\setup_voice_stack.ps1`（一键装）；satellite 双引擎 + 1 s 预缓冲连说；环境事实补 miniconda 3.13；`SKILLS` 新增 S28、索引范围改 S01–S28 |
