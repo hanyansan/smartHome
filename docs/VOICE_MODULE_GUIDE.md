@@ -97,10 +97,11 @@ py d:\projects\smarthome\tools\ha_state_watch.py --match voice
 ## 6. 拿到值之后：接上我们的稳定层脚本
 
 `homeassistant\config\scripts.yaml` 里已经有 `script.voice_light_*`，自动化只调脚本，
-不直接碰小米实体。完整可粘贴的 YAML 只维护一份，在 `docs\VOICE_TEST_PLAN.md` 的 W4：
+不直接碰小米实体。完整 YAML 只维护一份，在 `homeassistant\config\automations.yaml`
+（`alias: 语音口令 -> 动作`），取值映射见 `docs\REFERENCE.md` §7：
 
 ```text
-（完整示例见 docs\VOICE_TEST_PLAN.md 的 W4，这里不再重复维护一份）
+（完整示例见 homeassistant\config\automations.yaml，这里不再重复维护一份）
 要点三条：
   1. trigger = sensor.homeassistantvoice_ha_voice_string 的 state 变化
   2. action 只调 script.voice_light_*，不直接碰 light.* 小米实体
@@ -151,7 +152,7 @@ py d:\projects\smarthome\tools\ha_state_watch.py --match voice
 
 统一维护在 `docs\ARCHITECTURE.md` 第 8 节「待验证」表（`HA Voice String` 取值格式、固件是否含
 亮度类口令、串口是否输出 VMUP 帧、设备放哪、脚本粒度、断网是否可用），这里不再重复。
-验证命令：学值见 `docs\VOICE_TEST_PLAN.md` 的 W3，抓帧见 S3。
+验证命令：学值见 `docs\REFERENCE.md` §7，抓帧见 §11（`py tools\vmup_monitor.py --port COM6 --raw`）。
 
 ## 10. 找不到设备 / 配不上网怎么办
 

@@ -1,7 +1,7 @@
 # 路线图与验收标准
 
 结构设计见 `docs/ARCHITECTURE.md`，设备使用见 `docs/VOICE_MODULE_GUIDE.md`，
-测试步骤见 `docs/VOICE_TEST_PLAN.md`。
+实测数据见 `docs/REFERENCE.md`，踩坑见 `docs/SKILLS.md`。
 
 ## ✅ P0 已完成（2026-12-08）：摸清设备与结构
 
@@ -58,8 +58,7 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 > 与实际不符，见 `REFERENCE.md` §3）。
 
 前置：设备通电 + 配网。**其余全通了**（HA 启动、长期令牌、REST 控制链路
-✅ 2026-12-08 23:54 实测：`bridge.py --probe` 拿到 **32 个 light 实体**，见 `docs\VOICE_TEST_PLAN.md` S1）。
-详细步骤见 `docs\VOICE_TEST_PLAN.md` 的 W1–W5。
+✅ 2026-12-08 23:54 实测：`bridge.py --probe` 拿到 **32 个 light 实体**，见 `docs\REFERENCE.md` §10）。
 
 场景前提（2026-12-08 确认）：**回家开电脑 → 在书房用这个装置**；HA 也在这台 PC 上。
 所以重点是把**书房**口令做实，模糊的"开灯/关灯"留给客厅小米助手。
@@ -137,7 +136,7 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
   且**模板要择优**（丢弃离群模板，本项目 keep=6 时 margin 从 -0.043 升到 +0.169）
 - Blue Snowball 电平默认极低（rms 0.003），要调系统输入音量 + 背面开关拨到心形（非 −10 dB 档）
 - **唤醒后 6 秒内必须开口**：超时就打印「没听到命令，回到常听」（2026-12-13 21:18:42 首轮即如此）
-- **TTS 伪模板筛候选词不可用**（2026-12-13，`tools\voice_word_screen.py` 实测）：TTS 五档语速的
+- **TTS 伪模板筛候选词不可用**（2026-12-13 实测；该脚本已在清理中删除，结论保留）：TTS 五档语速的
   `pos` 只有 **0.035–0.15**（真人 0.52，差一个数量级），`marginTTS` 实际上只反映"词 vs 30 条日常句"；
   与真人负样本那一列排序 **Spearman ≈ −0.19**（`皮卡皮卡` TTS 垫底、真人列第一）→ 只能筛掉明显不行的，
   **不能用来选词**。选词仍得真人各录 10 遍 + 现场距离

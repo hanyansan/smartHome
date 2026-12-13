@@ -839,7 +839,6 @@ docker ps; docker exec homeassistant cat /config/.HA_VERSION
 | `docs\ROADMAP.md` | 阶段状态、验收标准、**维护记录表** | 硬数据明细 |
 | `docs\REFERENCE.md` | **核对过的硬数据**：版本、IP、实体 ID、代理参数、报错原文 | 计划、想法 |
 | `docs\VOICE_MODULE_GUIDE.md` | 语音设备说明书解读 + 使用步骤 | 测试步骤（去 TEST_PLAN） |
-| `docs\VOICE_TEST_PLAN.md` | 可执行测试步骤 W0–W5 / S0–S6 | 重复维护的 YAML（只有 W4 一份） |
 | `docs\SKILLS.md` | **踩坑卡片**：症状/根因/做法/验证/别再这样做 | 硬数据（引用 REFERENCE 的节号） |
 
 维护四条规矩：

@@ -8,6 +8,7 @@
 |---|---|
 | 语音控灯 | ✅ 17 条口令：书房 / 主卧（含衣帽间）/ 走廊 / 阅读模式 / 电影模式 / 睡觉 / 全屋关灯 / 亮一点·暗一点 |
 | 语音控电脑 | ✅ 播放歌曲 / 下一曲 / 上一曲 / 电脑大声点 / 小声点（HASS.Agent + Mosquitto，登录自启，无需手动开程序） |
+| **PC 麦克风语音（「小豆豆」）** | ✅ 23 个意图：书房全套 + 场景模式 + 主卧/次卧 + 状态问答 + 电脑音乐/音量；sherpa-onnx KWS 唤醒（现场 5/6）、**可连说**、piper 语音回复；登录自启 + 崩溃拉起（`logs\pc-voice.log`） |
 | 触发链路 | 音箱说词 → UART 帧 → `sensor.shu_fang_shuangxiangyuyin_voice_command_string` → `automation.yu_yin_kou_ling_dong_zuo` |
 | 一键重烧词表 | 工程 `firmware\voice-snr991x\projects\cn-voice-v1\`（芯片 **SNR9902VR** + 声学模型 **CN-1.3-V00969** + 授权音色，见 `REFERENCE.md` §11） |
 
@@ -16,7 +17,7 @@
 | 想做什么 | 看这里 |
 |---|---|
 | **第一次用语音设备** | [docs/VOICE_MODULE_GUIDE.md](docs/VOICE_MODULE_GUIDE.md) |
-| 测试语音控制小米灯 | [docs/VOICE_TEST_PLAN.md](docs/VOICE_TEST_PLAN.md) |
+| **PC 麦克风语音链路（小豆豆 + KWS + TTS）** | [docs/VOICE_STACK.md](docs/VOICE_STACK.md)、[docs/REFERENCE.md §12](docs/REFERENCE.md) |
 | 了解整体结构与目录规范 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | 看阶段计划与验收标准 | [docs/ROADMAP.md](docs/ROADMAP.md) |
 | 灯实体 ID、集成参数、实测记录 | [docs/REFERENCE.md](docs/REFERENCE.md) |
