@@ -9,3 +9,6 @@ frontend:
 automation: !include automations.yaml
 script: !include scripts.yaml
 scene: !include scenes.yaml
+
+# 场景口令：「阅读模式」等句子见 custom_sentences/zh/commands.yaml
+intent_script: !include intent_script.yaml

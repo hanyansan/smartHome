@@ -8,8 +8,12 @@
   4) 文字（去掉唤醒词）POST 给 HA 的 conversation/process，由 HA 判断该做什么
      —— 以后要接 DSH，只改 send_to_ha() 这一处
 
+  软门（2026-12-13 加）：DTW 距离在 (阈值, 软门上限] 之间时，用 Whisper 复核这段音频里
+  有没有「豆」——有才唤醒。硬门不可行：孤立短片段 whisper 只有 6/10 听得出（实测），
+  会丢掉 40% 的正常唤醒；软门只影响边缘那 0.04 的窄带。
+
 用法：
-    py satellite.py                # 常驻：喊「小黑小黑」→ 说命令
+    py satellite.py                # 常驻：喊「小豆豆」→ 说命令
     py satellite.py --once         # 只跑一轮（测试用）
     py satellite.py --threshold 0.62
 
@@ -36,7 +40,11 @@ SPEECH_RMS_FLOOR = 0.012        # 低于它当静音（自适应噪声会再抬�
 SILENCE_TO_STOP = 0.70          # 说完后静音多久算一句结束
 MAX_UTTERANCE = 5.0             # 单句最长 5 秒
 WAKE_TIMEOUT = 6.0              # 唤醒后等你开口的时间
-WAKE_WORDS = ("小黑", "小嘿", "晓黑", "小黒", "小嗨")
+# 唤醒词是「小豆豆」（2026-12-13 换）；长词优先剥，后面是 STT 常见同音误写
+WAKE_WORDS = ("小豆豆", "豆豆", "兜兜", "逗逗")
+# 软门复核用的字：whisper 对 0.4 s 孤立片段常只吐出「豆豆」或整段听错，
+# 所以只检查有没有这个字，不要求整词
+WAKE_TEXT_HINTS = ("豆", "兜", "逗")
 
 
 # ------------------------------------------------------------------ HA 调用
@@ -141,7 +149,7 @@ def noise_floor(seconds: float = 1.5) -> float:
 def strip_wake(text: str) -> str:
     cleaned = text.strip(" ，,。.！!？?")
     for word in WAKE_WORDS:
-        for _ in range(2):  # 「小黑小黑」会出现两次
+        for _ in range(2):  # 重复说两遍时剥两次
             if cleaned.startswith(word):
                 cleaned = cleaned[len(word):].lstrip(" ，,。.！!？?")
     return cleaned
@@ -189,10 +197,14 @@ def main() -> int:
     stt = WyomingStt()
     floor = noise_floor()
     speech_gate = max(SPEECH_RMS_FLOOR, floor * 3)
+    # 软门上限：比阈值宽 6%（0.623 → 0.660）。只在 --no-stt 之外生效
+    gate_max = float(cfg.get("gate_threshold", round(threshold * 1.06, 3)))
 
     print(f"唤醒词「{wake}」  模板 {len(templates)} 个  阈值 {threshold:.3f}")
+    if not args.no_stt:
+        print(f"软门：{threshold:.3f} < 距离 ≤ {gate_max:.3f} 时请 whisper 复核「豆」")
     print(f"环境噪声 rms={floor:.4f} → 说话门限 {speech_gate:.4f}")
-    print("常听中… 说「小黑小黑」，然后再说话（Ctrl+C 退出）")
+    print(f"常听中… 说「{wake}」，然后再说话（Ctrl+C 退出）")
 
     try:
         while True:
@@ -204,8 +216,13 @@ def main() -> int:
             wake_wav = kws.trim_silence(wake_wav, threshold=max(0.02, speech_gate * 0.6))
             dist = kws.score(templates, kws.mfcc(wake_wav))
             triggered = dist <= threshold
+            note = ""
+            if not triggered and not args.no_stt and dist <= gate_max:
+                heard = stt.transcribe(kws.to_pcm16(wake_wav))
+                triggered = any(hint in heard for hint in WAKE_TEXT_HINTS)
+                note = f"  软门听成 {heard!r} → {'放行' if triggered else '拦下'}"
             print(f"[{time.strftime('%H:%M:%S')}] 听到一段 {wake_wav.size / SR:.2f}s  "
-                  f"距离={dist:.3f} {'★ 唤醒' if triggered else '(不是唤醒词)'}")
+                  f"距离={dist:.3f} {'★ 唤醒' if triggered else '(不是唤醒词)'}{note}")
 
             if not triggered:
                 continue

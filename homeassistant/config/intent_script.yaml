@@ -1,0 +1,193 @@
+# ---------------------------------------------------------------------------
+# 场景口令 → 动作（2026-12-13）
+#
+# 句子在 custom_sentences/zh/commands.yaml 里注册，这里只负责"做什么、怎么回话"。
+# 红线 4：外部只引用 script.voice_* 或 button.*，不直接碰 light.*。
+# ---------------------------------------------------------------------------
+VoiceReadingMode:
+  speech:
+    text: 已切换到阅读模式
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_study_read
+
+VoiceMovieMode:
+  speech:
+    text: 电影模式，灯暗下来了
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_study_movie
+
+VoiceGoodNight:
+  speech:
+    text: 晚安，灯都关了
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_goodnight
+
+VoicePlayMusic:
+  speech:
+    text: 好的，播放音乐
+  action:
+    # HASS.Agent 只提供 button.*，没有 media_player.pc（2026-12-13 实测）
+    - action: button.press
+      target:
+        entity_id: button.pc_media_play_pause
+
+VoiceStudyDim:
+  speech:
+    text: 书房灯暗一点了
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_study_step_down
+
+VoiceStudyBright:
+  speech:
+    text: 书房灯亮一点了
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_study_step_up
+
+VoiceStudyMax:
+  speech:
+    text: 书房灯最亮了
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_study_bright
+
+VoiceStudyMin:
+  speech:
+    text: 书房灯调到最暗了
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_study_dim
+
+VoiceStudyWarm:
+  speech:
+    text: 书房灯调暖了
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_study_warm
+
+VoiceStudyCool:
+  speech:
+    text: 书房灯调冷了
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_study_cool
+
+VoiceAmbientOn:
+  speech:
+    text: 氛围灯开了
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_study_ambient_on
+
+VoiceAmbientOff:
+  speech:
+    text: 氛围灯关了
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_study_ambient_off
+
+VoiceGameMode:
+  speech:
+    text: 游戏模式，灯调好了
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_study_game
+
+VoiceMovieAll:
+  speech:
+    text: 影音模式，客厅和走廊也关了
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_movie_all
+
+VoiceAllOff:
+  speech:
+    text: 全屋灯都关了
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_all_off
+
+VoiceBedroomOn:
+  speech:
+    text: 主卧灯打开了
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_bedroom_on
+
+VoiceBedroomOff:
+  speech:
+    text: 主卧灯关了
+  action:
+    - action: script.turn_on
+      target:
+        entity_id: script.voice_light_bedroom_off
+
+VoiceStudyStatus:
+  action:
+    - action: script.voice_light_study_status
+      response_variable: r
+    # 官方文档的写法：intent 的 action 响应要通过 stop 返回，speech 里用 action_response 取
+    - stop: ""
+      response_variable: r
+  speech:
+    text: >-
+      {% if action_response.is_on %}书房灯开着，亮度 {{ action_response.pct }}%，色温 {{ action_response.kelvin }}K{% if action_response.ambient %}，氛围灯也开着{% endif %}{% else %}书房灯是关的{% endif %}
+
+VoicePCPlayPause:
+  speech:
+    text: 好的
+  action:
+    - action: button.press
+      target:
+        entity_id: button.pc_media_play_pause
+
+VoicePCNext:
+  speech:
+    text: 下一首
+  action:
+    - action: button.press
+      target:
+        entity_id: button.pc_media_next
+
+VoicePCPrev:
+  speech:
+    text: 上一首
+  action:
+    - action: button.press
+      target:
+        entity_id: button.pc_media_prev
+
+VoicePCVolumeUp:
+  speech:
+    text: 声音大一点
+  action:
+    - action: button.press
+      target:
+        entity_id: button.pc_volume_up
+
+VoicePCVolumeDown:
+  speech:
+    text: 声音小一点
+  action:
+    - action: button.press
+      target:
+        entity_id: button.pc_volume_down

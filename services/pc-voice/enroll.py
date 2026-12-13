@@ -30,13 +30,22 @@ def record_utterance(
     start_timeout: float = 6.0,
     silence_sec: float = 0.7,
     threshold: float = 0.02,
+    skip_sec: float = 0.5,
+    start_hits: int = 2,
 ) -> np.ndarray | None:
-    """等你说完一句：检测到声音开始录，静音 silence_sec 后停。返回 float32 波形。"""
+    """等你说完一句：检测到声音开始录，静音 silence_sec 后停。返回 float32 波形。
+
+    skip_sec：按下回车后先丢这么久。2026-12-13 实测：回车键的"咔"会被录进模板，
+    变成「咔 + 停顿 + 词」，导致另一种语速的模板全部被当成离群。
+    start_hits：要连续这么多块超阈值才算开口，单个瞬态（键盘/碰麦）不算。
+    """
     import sounddevice as sd
 
     block = int(0.03 * kws.SR)  # 30 ms
     blocks: list[np.ndarray] = []
+    pending: list[np.ndarray] = []
     started = False
+    hits = 0
     silent_blocks = 0
     waited = 0.0
     quiet_limit = int(silence_sec / 0.03)
@@ -44,6 +53,8 @@ def record_utterance(
     max_blocks = int(max_sec / 0.03)
 
     with sd.InputStream(samplerate=kws.SR, channels=1, dtype="int16", blocksize=block) as stream:
+        for _ in range(int(skip_sec / 0.03)):
+            stream.read(block)
         while True:
             data, _ = stream.read(block)
             mono = data[:, 0].astype(np.float32) / 32768.0
@@ -52,10 +63,18 @@ def record_utterance(
             if not started:
                 waited += 1
                 if rms > threshold:
-                    started = True
-                    blocks.append(mono)
-                elif waited > timeout_limit:
-                    return None
+                    hits += 1
+                    pending.append(mono)
+                    if len(pending) > start_hits:
+                        pending.pop(0)
+                    if hits >= start_hits:
+                        started = True
+                        blocks.extend(pending)
+                else:
+                    hits = 0
+                    pending.clear()
+                    if waited > timeout_limit:
+                        return None
             else:
                 blocks.append(mono)
                 silent_blocks = silent_blocks + 1 if rms <= threshold * 0.7 else 0
@@ -106,6 +125,12 @@ def calibrate() -> int:
         print(f"模板太少（{len(all_templates)} 个）：先跑 py enroll.py --word 小黑小黑")
         return 1
 
+    clusters = kws.cluster_templates(all_templates)
+    durs = [round(t.shape[0] * 0.01, 2) for t in all_templates]
+    print(f"\n=== 模板分簇（按 DTW 距离，跨语速不再整批丢弃）===")
+    for idx, cl in enumerate(clusters, 1):
+        print(f"  簇{idx}: {len(cl)} 个，时长 {min(durs[i] for i in cl):.2f}–{max(durs[i] for i in cl):.2f}s")
+
     neg_dir = HERE / "negatives"
     negatives = kws.load_templates(neg_dir) if neg_dir.exists() else []
     if not negatives:
@@ -117,10 +142,7 @@ def calibrate() -> int:
     print("\n=== 模板择优（离群模板拉低分离度）===")
     for keep in range(len(all_templates), 2, -1):
         kept = kws.keep_best(all_templates, keep)
-        pos = []
-        for i, t in enumerate(kept):
-            others = [x for j, x in enumerate(kept) if j != i]
-            pos.append(kws.score(others, t))
+        pos = kws.cluster_pos(kept)   # 同簇内比较，跨语速不参与
         neg = [kws.score(kept, n) for n in negatives]
         if not pos or not neg:
             continue

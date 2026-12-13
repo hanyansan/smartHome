@@ -55,7 +55,7 @@ services:
     # beam-size 5：短句上 CPU 完全扛得住，准确率比默认 1 高一档
     command: >
       --model small-int8 --language zh --beam-size 5
-      --initial-prompt "书房 主卧 走廊 客厅 次卧 厨房 卫生间 阳台 打开 关闭 灯 阅读模式 电影模式 睡觉 全屋关灯 播放歌曲 下一曲 上一曲 声音大一点 声音小一点"
+      --initial-prompt "小豆豆 豆豆 书房 主卧 走廊 客厅 次卧 厨房 卫生间 阳台 打开 关闭 灯 阅读模式 电影模式 睡觉 全屋关灯 播放歌曲 下一曲 上一曲 声音大一点 声音小一点 调暗 调亮 亮一点 暗一点 亮度"
     ports:
       - "10300:10300"
     volumes:

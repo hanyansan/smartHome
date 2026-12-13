@@ -211,11 +211,98 @@ def rank_templates(templates: list[np.ndarray]) -> list[tuple[float, int]]:
     return ranked
 
 
-def keep_best(templates: list[np.ndarray], keep: int) -> list[np.ndarray]:
-    """只保留最典型的 keep 个模板（离群模板会拉低分离度）。"""
+CLUSTER_CUT = 0.55   # 平均连线距离小于它算同一"说话方式"（语速/音量/距离）
+
+
+def cluster_templates(templates: list[np.ndarray], cut: float = CLUSTER_CUT) -> list[list[int]]:
+    """按 DTW 距离做平均连线层次聚类，返回下标分组。
+
+    为什么要聚类（2026-12-13）：同一个人说同一个词，快/中/慢三档之间的距离
+    常比"慢版 vs 随便一句话"还大（实测 0.65–0.77 vs 0.678）。全局 keep_best 会把
+    其中一档整批当离群丢掉 → 另一种语速就永远唤不醒。分簇保留才不丢整档。
+    """
+    n = len(templates)
+    if n <= 2:
+        return [list(range(n))]
+
+    dist = [[0.0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(i + 1, n):
+            d = anchored_dtw(templates[i], templates[j])
+            dist[i][j] = dist[j][i] = d
+
+    clusters = [[i] for i in range(n)]
+    while len(clusters) > 1:
+        best = None
+        for a in range(len(clusters)):
+            for b in range(a + 1, len(clusters)):
+                pairs = [(i, j) for i in clusters[a] for j in clusters[b]]
+                d = sum(dist[i][j] for i, j in pairs) / len(pairs)
+                if best is None or d < best[0]:
+                    best = (d, a, b)
+        if best is None or best[0] > cut:
+            break
+        _, a, b = best
+        clusters[a] = clusters[a] + clusters[b]
+        del clusters[b]
+
+    clusters.sort(key=len, reverse=True)
+    return clusters
+
+
+def keep_best(templates: list[np.ndarray], keep: int, cut: float = CLUSTER_CUT) -> list[np.ndarray]:
+    """保留最典型的 keep 个模板；名额按"说话方式"分簇分配（每簇至少 1 个）。"""
     if len(templates) <= keep:
         return templates
-    return [templates[i] for _, i in rank_templates(templates)[:keep]]
+
+    clusters = cluster_templates(templates, cut)
+    # 只剩单例的簇没有"同簇可参照"的对象，留着会把 pos 顶到很远；只按多元素簇分配名额
+    clusters = [c for c in clusters if len(c) >= 2]
+    if len(clusters) < 2:
+        return [templates[i] for _, i in rank_templates(templates)[:keep]]
+    if keep < len(clusters):      # 名额不够每簇 1 个：退回全局择优，避免超发
+        return [templates[i] for _, i in rank_templates(templates)[:keep]]
+
+    total = len(templates)
+    quotas = [max(1, round(keep * len(c) / total)) for c in clusters]
+    while sum(quotas) > keep:          # 超了就削最大的簇
+        biggest = max(range(len(quotas)), key=lambda k: (quotas[k], len(clusters[k])))
+        if quotas[biggest] <= 1:
+            break
+        quotas[biggest] -= 1
+    while sum(quotas) < keep:          # 不够就从最大的簇补
+        biggest = max(range(len(quotas)), key=lambda k: len(clusters[k]))
+        quotas[biggest] += 1
+
+    kept: list[np.ndarray] = []
+    for cluster, quota in zip(clusters, quotas):
+        members = [templates[i] for i in cluster]
+        if len(members) <= quota:
+            kept.extend(members)
+            continue
+        # 簇内按典型度排序（只看簇内距离）
+        local_rank = []
+        for i, t in enumerate(members):
+            others = [anchored_dtw(t, o) for j, o in enumerate(members) if j != i]
+            local_rank.append((float(np.mean(others)), i))
+        local_rank.sort()
+        kept.extend(members[i] for _, i in local_rank[:quota])
+    return kept
+
+
+def cluster_pos(templates: list[np.ndarray], cut: float = CLUSTER_CUT) -> list[float]:
+    """每模板对"同簇其它模板"的最小距离 —— 标定阈值时用它，避免跨语速把 pos 抬高。"""
+    clusters = cluster_templates(templates, cut)
+    pos: list[float] = []
+    for cluster in clusters:
+        if len(cluster) == 1:
+            i = cluster[0]
+            others = [templates[j] for j in range(len(templates)) if j != i]
+            pos.append(score(others, templates[i]))
+        else:
+            for i in cluster:
+                pos.append(min(anchored_dtw(templates[i], templates[j]) for j in cluster if j != i))
+    return pos
 
 
 def score(templates: list[np.ndarray], candidate: np.ndarray) -> float:

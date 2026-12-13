@@ -412,5 +412,26 @@ docker exec homeassistant python -c "import socket; socket.create_connection(('m
 | 默认管道 | 必须把「语音助手」设为 preferred，否则 Assist 用英文旧管道 |
 | 暴露实体 | Assist 只看"暴露"的实体；默认 0 个。灯要能在语音里用，需暴露 `light` 域 |
 | 文字指令验证 | `POST /api/services/conversation/process?return_response`，body `{"text":"打开书房灯","language":"zh-CN"}` → 回复「书房灯已打开」 |
-| 唤醒词方案 | `services\pc-voice\`：MFCC + 两端锚定余弦 DTW + 模板择优（阈值为余弦距离，~0.6，越小越像） |
-| 实测准确率 | 浏览器麦克风说「打开书房灯」：3 次 2~3 次准（small-int8）；`小肚小肚/小黑小黑` 等专名误识为同音字，靠提示词缓解 |
+| 唤醒词 | **「小豆豆」**（`services\pc-voice\config.json`）。MFCC + 两端锚定余弦 DTW + **分簇择优**，阈值 **0.58**、模板 **5** 个（2026-12-13 22:11） |
+| 软门 | 距离 `0.58 < d ≤ 0.66` 时把这段音频交给 whisper，转出「豆/兜/逗」才唤醒（`config.json` 的 `gate_threshold`）。硬门不可行：孤立片段 whisper 只有 6/10 听得出（S25） |
+| 实测准确率 | PC 卫星自然语速 10 次：**9/10**，唤醒距离 **0.379–0.471**；「豆豆」2 音节实测 0.554、漏 1/8，被否。浏览器麦克风 small-int8：「打开书房灯」3 次 2~3 次准 |
+| 场景口令 | Assist 内置中文意图不认「阅读模式/电影模式/我要睡觉了/放首歌」等 → `custom_sentences/zh-CN/commands.yaml` 注册意图 + `intent_script.yaml` 落到 `script.voice_*` / `button.pc_*`。**热重载**：`conversation.reload` + `intent_script.reload` + `script.reload`；新集成键首次要重启 HA（S24、S26） |
+
+### 12.1 口令目录（2026-12-13，23 个意图逐个实测）
+
+| 说法 | 落到哪 |
+|---|---|
+| 打开/关闭书房灯 · 打开/关闭次卧灯 · 书房灯调到最亮/最暗 | 内置意图 / `script.voice_light_*` |
+| 亮一点 / 暗一点 / 调亮 / 调暗 / 亮一点（书房） | `voice_light_study_step_up` / `_step_down` |
+| 暖一点 / 冷一点 | `voice_light_study_warm`（3500 K）/ `_cool`（5000 K） |
+| 开氛围灯 / 关氛围灯 | `voice_light_study_ambient_on` / `_off` |
+| 阅读模式 / 电影模式 / 游戏模式 / 影音模式 | `voice_light_study_read` / `_movie` / `_game` / `voice_light_movie_all` |
+| 我要睡觉了 / 全屋关灯 | `voice_light_goodnight` / `voice_light_all_off` |
+| 打开主卧灯 / 关闭主卧灯 | `voice_light_bedroom_on` / `_off` |
+| 书房灯现在多亮 / 亮不亮 / 开着吗 / 亮度多少 | `script.voice_light_study_status` → 模板回复（亮度/色温/氛围灯） |
+| 放首歌 / 播放音乐 / 暂停 / 继续 | `button.pc_media_play_pause` |
+| 下一曲 / 上一曲 | `button.pc_media_next` / `button.pc_media_prev` |
+| 声音大一点 / 声音小一点 | `button.pc_volume_up` / `button.pc_volume_down` |
+
+> 加口令 = 改 `custom_sentences/zh-CN/commands.yaml`（句式）+ `intent_script.yaml`（动作/回复），
+> 复杂动作放 `scripts.yaml`（红线 4：`light.*` 只在那里）。验证一律用 REST 批量打，别靠嘴试。

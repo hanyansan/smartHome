@@ -65,6 +65,8 @@
 - **MQTT（2026-12-13 起）**：`mosquitto` 容器（`eclipse-mosquitto:2`，1883），与 HA 同网络；
   HA 集成里 Broker 填 **`mosquitto`**（不是 127.0.0.1），Windows 侧 HASS.Agent 填 `127.0.0.1`。
   两个坑见 `SKILLS.md` S23（`passwd` 权限、`log_dest` 必须 stdout）。
+- **PC 卫星唤醒词是「小豆豆」**（2026-12-13 起，`services\pc-voice\config.json`），与 ESP8266 固件里的
+  **「小黑小黑」不是同一个词**——两条链路各认各的。阈值 `0.58`、软门上限 `0.66`，细节见 `REFERENCE.md` §12。
 - **路由器**：`.1` = RN04 主节点（`青三山`），`.170` = RN01 无线子节点，**mesh 正常**（子节点下设备仍是 `192.168.31.x`）。
   设备列表/拓扑/频段用路由器 API 读，别猜；用法见 `docs/REFERENCE.md` §9。
 
@@ -72,8 +74,9 @@
 
 - 改脚本前先静态解析（`Parser::ParseFile`，见 `S02`）；改完**跑一次幂等路径 + 回读校验**才算完成。
 - 文档里的每个数字来自命令输出并带日期（`S19`）；同一事实只维护一处，别处写「见 X 节」。
-- 不确定就查 `docs/SKILLS.md` 的索引表（S01–S23：编码、hosts、代理、Git、WSL、Docker、令牌、
-  小米集成、扫不到设备、清磁盘、串口独占、**烧录型号/音色、工具重编号、mosquitto**…），别凭记忆猜。
+- 不确定就查 `docs/SKILLS.md` 的索引表（S01–S26：编码、hosts、代理、Git、WSL、Docker、令牌、
+  小米集成、扫不到设备、清磁盘、串口独占、烧录型号/音色、工具重编号、mosquitto、
+  Assist 场景口令（语言码/色温/`[一][点]`/`on:` 布尔）、唤醒模板污染…），别凭记忆猜。
 - **新逻辑优先 Python**（`tools\` 惯例：标准库 + 可选 pyserial）；`.ps1` 只做系统层
   （提权 / hosts / 计划任务 / 等端口），保持 5.1 + 纯 ASCII。只有交互层需要 7。
   **例外**：Windows 媒体会话（SMTC / WinRT）只能用 `powershell.exe` 5.1 跑，PowerShell 7 不支持。
@@ -98,3 +101,5 @@ powershell -ExecutionPolicy Bypass -File services\pc-media\media.ps1 status   # 
 |---|---|
 | 2026-12-13 | 六条红线 → **七条**：红线 4 收紧为"外部只引用 `script.voice_*`，`light.*` 只在 `scripts.yaml` 内"；新增红线 7（状态判断只用有出处的证据）。环境事实重写：HA `2026.12.1`、语音设备改手动添加 ESPHome / `shu_fang_shuangxiangyuyin_*` / hex 帧、热点 `shuangxiangyuyin`、串口 `COM6`、`-NoProxy`、沙箱三项"状态判断失效"、PowerShell 7 无 WinRT、路由器 mesh 与 API 位置 |
 | 2026-12-13 | 烧录成功后补：芯片 `SNR9902VR` + 声学模型 `CN-1.3-V00969` + 授权音色三要素、开关与 BOOT 无关、新固件唤醒帧 `01` / 17 条 `02`–`12`、开机播「启动」；新增 MQTT（`mosquitto` 容器）事实；`SKILLS` 索引范围改 S01–S23 |
+| 2026-12-13 | P5 场景口令落地：新增 `custom_sentences/zh-CN` + `intent_script.yaml` 事实（热重载 `conversation.reload`、新集成键首次需重启）；`SKILLS` 索引范围改 S01–S24 |
+| 2026-12-13 | P5 语音链路收尾：PC 卫星唤醒词改「小豆豆」（阈值 0.58、软门 0.66）、`enroll` 修掉回车键声污染（S25）、意图扩到 23 个（S26）；`SKILLS` 索引范围改 S01–S26 |

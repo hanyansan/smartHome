@@ -93,6 +93,18 @@ class WyomingStt:
     # ---------------------------------------------------------------- 主流程
     def transcribe(self, pcm: bytes, language: str = "zh", chunk_bytes: int = 32000) -> str:
         """pcm: 16 kHz / 16 bit / 单声道 的裸 PCM。返回识别文字（可能为空串）。"""
+        # wyoming-whisper 每次转写完会关掉连接（实测 2026-12-13：第二次 sendall 报
+        # WinError 10053），所以失败一次就重连重试一次，不要复用死 socket
+        for attempt in (1, 2):
+            try:
+                return self._transcribe_once(pcm, language, chunk_bytes)
+            except (ConnectionError, OSError):
+                self.close()
+                if attempt == 2:
+                    raise
+        raise ConnectionError("unreachable")
+
+    def _transcribe_once(self, pcm: bytes, language: str, chunk_bytes: int) -> str:
         self._send({"type": "transcribe", "data": {"language": language}})
         self._send({
             "type": "audio-start",

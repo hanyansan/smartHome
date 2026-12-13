@@ -191,7 +191,8 @@ voice_light_study_movie:
         entity_id: light.leishi_cn_2028314155_fgl_s_2_light
       data:
         brightness_pct: 15
-        color_temp_kelvin: 2700
+        # 灯具色温范围 3500–5000 K（实测 2026-12-13）：写 2700 会 500，整段脚本中止
+        color_temp_kelvin: 3500
     - service: light.turn_on
       target:
         entity_id: light.leishi_cn_2028314155_fgl_s_4_ambient_light
@@ -260,3 +261,92 @@ voice_light_goodnight:
 #     - service: media_player.volume_up
 #       target:
 #         entity_id: media_player.pc
+
+# ---- 书房扩展（2026-12-13 批次 A：色温 / 氛围灯 / 游戏 / 影音 / 状态问答）----
+# 红线 4：light.* 只出现在本文件
+voice_light_study_warm:
+  alias: 语音-书房暖一点
+  icon: mdi:weather-sunset
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id: light.leishi_cn_2028314155_fgl_s_2_light
+      data:
+        color_temp_kelvin: 3500
+
+voice_light_study_cool:
+  alias: 语音-书房冷一点
+  icon: mdi:weather-sunny
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id: light.leishi_cn_2028314155_fgl_s_2_light
+      data:
+        color_temp_kelvin: 5000
+
+voice_light_study_ambient_on:
+  alias: 语音-书房氛围灯开
+  icon: mdi:lightbulb-group
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id: light.leishi_cn_2028314155_fgl_s_4_ambient_light
+
+voice_light_study_ambient_off:
+  alias: 语音-书房氛围灯关
+  icon: mdi:lightbulb-group-off
+  mode: single
+  sequence:
+    - service: light.turn_off
+      target:
+        entity_id: light.leishi_cn_2028314155_fgl_s_4_ambient_light
+
+voice_light_study_game:
+  alias: 语音-书房游戏模式
+  icon: mdi:gamepad-variant
+  mode: single
+  sequence:
+    - service: light.turn_on
+      target:
+        entity_id: light.leishi_cn_2028314155_fgl_s_2_light
+      data:
+        brightness_pct: 40
+        color_temp_kelvin: 5000
+    - service: light.turn_on
+      target:
+        entity_id: light.leishi_cn_2028314155_fgl_s_4_ambient_light
+
+voice_light_movie_all:
+  alias: 语音-影音模式（书房+关客厅走廊）
+  icon: mdi:movie-open
+  mode: single
+  sequence:
+    - service: script.turn_on
+      target:
+        entity_id: script.voice_light_study_movie
+    - service: script.turn_on
+      target:
+        entity_id: script.voice_light_hall_off
+    - service: script.turn_on
+      target:
+        entity_id: script.voice_light_living_off
+
+# 状态问答用：脚本返回 dict，intent_script 的 speech 模板引用它（不直接碰 light.*）
+voice_light_study_status:
+  alias: 语音-书房灯状态
+  icon: mdi:information-outline
+  mode: single
+  sequence:
+    - variables:
+        result:
+          # 注意：YAML 1.1 里 on: 会被解析成布尔 true，键名必须避开 on/off/yes/no
+          is_on: "{{ is_state('light.leishi_cn_2028314155_fgl_s_2_light', 'on') }}"
+          pct: >-
+            {{ ((state_attr('light.leishi_cn_2028314155_fgl_s_2_light', 'brightness') | int(0)) / 255 * 100) | round(0) | int }}
+          kelvin: "{{ state_attr('light.leishi_cn_2028314155_fgl_s_2_light', 'color_temp_kelvin') | int(0) }}"
+          ambient: "{{ is_state('light.leishi_cn_2028314155_fgl_s_4_ambient_light', 'on') }}"
+    - stop: ""
+      response_variable: result

@@ -1,7 +1,7 @@
 # 踩坑手册（可加载 Skill 集）
 
 > **怎么用**：新会话开始，先扫「§1 索引表」找相关卡片编号，说「加载 docs/SKILLS.md 的 S05、S06」
-> 即可只读需要的那几张；不确定就整篇读（约 630 行 / 36 KB，读一次比踩一次坑便宜）。
+> 即可只读需要的那几张；不确定就整篇读（约 810 行 / 46 KB，读一次比踩一次坑便宜）。
 > 每张卡固定五段：**症状 → 根因 → 做法 → 验证 → 别再这样做**。
 > 硬数据（IP、实体 ID、版本号、灯清单）不写在这里，去 `docs/REFERENCE.md`，避免两处漂移。
 
@@ -45,6 +45,9 @@
 | S21 | 烧录卡在 93% 报 `复位失败 / 型号不是 SNR9912VR`；或烧完设备不发声、串口 0 字节 | 芯片型号 / 声学模型 / 授权音色 |
 | S22 | 明明写了 `cmd_015`，实际发出的帧却是 `0x0D` | 工具**按列表顺序重编号**（唤醒 1，命令从 2 起） |
 | S23 | mosquitto 容器 `Restarting (13)`；HA 加 MQTT 报 `Failed to connect` / `not authorised` | passwd 权限 / `log_dest file` |
+| S24 | 说「阅读模式」回"找不到名为 阅读模 的设备"；电影模式只暗不亮；`intent_script.reload` 400 | custom_sentences 语言码 / 色温越界 / 新集成键要重启 |
+| S25 | 唤醒一半说法不灵；模板包络是「咔+停顿+词」；快慢模板互斥 | 回车键声进模板 / 起录条件 / 自然语速单档 |
+| S26 | 句式对了仍"无法理解"；状态问答"意外错误" | `[一][点]` / `on:` 布尔 / stop+action_response |
 
 ## S01 `.ps1` / `.bat` 必须纯 ASCII
 
@@ -645,6 +648,103 @@ HA 里 MQTT 集成提交成功。
 
 > 新卡片追加到 `S20` 之后、附录 A 之前。
 
+## S24 Assist 场景口令：自定义中文句子 + 色温越界（2026-12-13）
+
+**症状**：对 Assist 说「阅读模式」，回「抱歉，找不到名为 **阅读模** 的设备」（内置意图去猜实体名，
+自定义句子完全没生效）；「电影模式」只把灯调暗、氛围灯不亮；往 `configuration.yaml` 新加
+`intent_script:` 后 `intent_script.reload` 一直 **400**。
+
+**根因**：
+1. `config/custom_sentences/<语言>` 的目录名必须是 intents 仓库的语言码 **`zh-CN`**（不是 `zh`），
+   文件里的 `language` 也要写 `zh-CN`。对不上就整份被忽略，文本掉到内置 `HassTurnOn` 的 `{name}`。
+2. 书房灯（`light.leishi_cn_2028314155_fgl_s_2_light`）色温范围 **3500–5000 K**：写 2700 时
+   `light.turn_on` 直接 **500**，脚本在这一步中止 → 后面的「开氛围灯」不执行（表现为"只暗不亮"）。
+3. 新加一个**从未加载过**的集成键，`homeassistant.reload_core_config` 顶不上（实测 2026-12-13：
+   重载后 `intent_script.reload` 仍 400）；必须重启 HA 一次，之后才能热重载。
+
+**做法**
+```yaml
+# config/custom_sentences/zh-CN/commands.yaml
+language: "zh-CN"
+intents:
+  VoiceReadingMode:
+    data:
+      - sentences:
+          - "[打开|进入|切换到]阅读模式"
+```
+```yaml
+# configuration.yaml
+intent_script: !include intent_script.yaml
+```
+`intent_script` 里只调 `script.voice_*` 或 `button.pc_*`（红线 4）；暖端用 **3500 K**。
+
+**验证**（改完不用重启，`conversation.reload` 即可）
+```powershell
+$env:HA_TOKEN = [Environment]::GetEnvironmentVariable('HA_TOKEN','User')
+$h = @{Authorization="Bearer $env:HA_TOKEN";'Content-Type'='application/json'}
+Invoke-RestMethod http://127.0.0.1:8123/api/services/conversation/reload -Method Post -Headers $h -Body '{}'
+# 再 POST /api/services/conversation/process?return_response {"text":"阅读模式","language":"zh-CN"}
+```
+预期回「已切换到阅读模式」。灯的状态要等 **10–15 秒**小米云回写，立刻读会读到**上一条命令**的值
+（曾因此误判电影模式没生效）。
+
+**别再这样做**：把句子放 `custom_sentences/zh/`；写 `color_temp_kelvin: 2700`；
+用 `media_player.pc`（HASS.Agent 只给 `button.pc_media_*`）；用 `script.pc_play_pause`
+（旧方案残留的 `restored` 空壳，没有动作）。
+
+## S25 唤醒模板被"回车键声"污染（2026-12-13）
+
+**症状**：`enroll.py` 录了 10~12 遍，标定 margin 尚可，但现场**一半说法唤不醒**；把模板 wav 的 RMS 打出来，
+慢的那几遍是 `咔（0.1 s）→ 静 0.28 s → 词（0.2 s）`；快的那几遍连续，于是快慢两批的距离 0.65–0.84，
+`keep_best` 把整批快音当离群丢掉 → 换语速就哑。用 whisper 抽查模板，还能转出「好 来吧」「」这种压根不是唤醒词的东西。
+
+**根因**：
+1. `input("按回车开始录")` 一返回就开流，**回车键的敲击声先被当成"开口"**，紧接着是停顿，再才是词；
+2. 起录条件只看"单块超阈值"，一个键盘瞬态就够；
+3. `enroll` 不校验录进来的内容，插话/噪音都能变成模板。
+
+**做法**（本项目已改 `enroll.py`）
+- 开流后先丢 **0.5 s**（`skip_sec`），并要求**连续 2 块**超阈值才算开口（`start_hits`）；
+- **录完用 whisper 过一遍**：`py wyoming_stt.py templates\wake_XX.wav`，转不出唤醒词的直接删；
+- 只按**自然语速**录一档，别刻意放慢/加快凑"多档模板"（实测刻意慢的那批反而让 `pos_max` 从 0.36 抬到 0.51）。
+
+**验证**：模板包络应**连续无长静音**（`#`/`+` 一路到底）；`calibrate` 的 `pos_max ≤ 0.40`；
+现场自然语速 10 次至少 9 次唤醒（实测 0.379–0.471，阈值 0.58）。
+
+**别再这样做**：按回车后立刻开口；录完不抽查就直接标定；用"慢版/快版"两批人为制造多档模板。
+
+## S26 Assist 自定义意图的四个细节（2026-12-13）
+
+**症状**：句式写对了却回「抱歉，我无法理解您的意思」；状态问答回「发生了一个意外错误」。
+
+**根因**：
+1. `"暗[一]点"` 里 **`点` 是必需字符**，只能匹配「暗点」和「暗一点」，匹配不到「把书房灯调暗」——
+   要写成 `[一][点]`（两个独立可选项）；
+2. `custom_sentences` 的子目录必须是 **`zh-CN`**（不是 `zh`），文件里 `language` 也写 `zh-CN`；
+3. YAML 1.1 里 **`on:` / `off:` / `yes:` / `no:` 会被解析成布尔**，当 dict 键会变成 `"true"`，
+   模板 `r.on` 取不到 → 改 `is_on`；
+4. intent 的 action 响应**必须经 `stop: ""` + `response_variable` 返回**，`speech` 里用
+   `action_response` 取（官方写法），直接用 action 里的 `response_variable: r` 在 `speech` 中不可见。
+
+**做法**
+```yaml
+VoiceStudyStatus:
+  action:
+    - action: script.voice_light_study_status   # 脚本里 light.* + stop 返回 dict（红线 4）
+      response_variable: r
+    - stop: ""
+      response_variable: r
+  speech:
+    text: "{% if action_response.is_on %}开着，亮度 {{ action_response.pct }}%{% else %}是关的{% endif %}"
+```
+句子：`"把书房灯[调]暗[一][点]"`、`"书房[灯][调到]最亮"`。
+
+**验证**：`POST /api/services/conversation/process?return_response` 逐句打，看 `speech.plain.speech`；
+改完按 `script.reload` → `conversation.reload` → `intent_script.reload` 顺序重载。
+
+**别再这样做**：只数中文字面、不看 `[]` 包住了几个字；用 `on/off` 当 YAML 键名；在 intent 的 `action`
+里直接引用响应变量。
+
 ## 附录 A 命令速查（本项目每天都在用）
 
 ```powershell
@@ -706,3 +806,5 @@ docker ps; docker exec homeassistant cat /config/.HA_VERSION
 |---|---|
 | 2026-12-08 | 首版：从 `ARCHITECTURE.md` §7/§8、`REFERENCE.md` §1.1/§1.3/§1.4/§6、`ROADMAP.md` P0.5/P4 的维护记录里抽出重复踩过的 20 个坑，固化为 S01–S20 卡片；同时把 `.clinerules\smarthome-ops.md` 指向本文（新会话自动加载"红线 6 条"） |
 | 2026-12-13 | 新增 S21（烧录：芯片型号/声学模型/授权音色 + 开关与 BOOT 无关）、S22（工具按列表顺序重编号）、S23（Mosquitto 在 Windows 挂载下的 passwd 权限 + `log_dest` 坑）；索引表补 3 行 |
+| 2026-12-13 | 新增 S24（Assist 场景口令：`custom_sentences/zh-CN` 语言码、书房灯色温 3500–5000 K / 2700 报 500、新集成键需重启才能热重载）；索引表补 1 行 |
+| 2026-12-13 | 新增 S25（唤醒模板被回车键声污染）、S26（自定义意图四细节：`[一][点]`、`on:` 布尔键名、stop+action_response）；索引表补 2 行 |
