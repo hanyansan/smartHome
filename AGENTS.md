@@ -3,9 +3,8 @@
 项目：`D:\projects\smarthome` —— 以 Home Assistant 为中枢，语音模块（ESP8266/ESPHome + SNR991X）
 控 32 个小米灯。**文档索引见 `README.md`，踩坑方案见 `docs/SKILLS.md`。**
 
-> 本文件迁移自 `.clinerules/smarthome-ops.md`（2026-12-13），规则内容等价。
-> DSH 以 `.git` 作为项目根标记，自动加载根目录的 `AGENTS.md` / `CLAUDE.md`；
-> `.clinerules/` 原样保留，继续给 Cline 用。两份若冲突，以本文件为准。
+> 2026-12-13 由 Cline 的 `.clinerules/smarthome-ops.md` 迁来（该目录已于 2026-12-13 清理删除）。
+> DSH 以 `.git` 作为项目根标记，自动加载根目录的 `AGENTS.md` / `CLAUDE.md`——本文件是唯一规则源。
 
 ## 七条红线（违反过，代价很大）
 
@@ -97,11 +96,11 @@ $env:HA_TOKEN = [Environment]::GetEnvironmentVariable('HA_TOKEN','User')  # 调 
 py tools\ha_state_watch.py --match shuangxiangyuyin           # 看语音设备发出的帧
 py tools\vmup_monitor.py --port COM6 --raw                     # 直接抓音箱 UART（9600 8N1）
 py tools\port_scan.py --arp                                    # 列 ARP（--discover 的 ping 在沙箱里无效）
-cd services\voice-bridge; py bridge.py --probe                # 探灯；不带参数则启动桥（需 HA_TOKEN）
 powershell -ExecutionPolicy Bypass -File services\pc-media\media.ps1 status   # PC 媒体会话（SMTC，须 5.1）
+py tools\voice_check.py                                       # 语音栈自检（TTS/KWS/端口/日志）
 ```
 
-长驻进程（桥、监视脚本、等 8123）用后台任务方式跑并读输出，不要阻塞对话。
+长驻进程（卫星守护、监视脚本、等 8123）用后台任务方式跑并读输出，不要阻塞对话。
 
 ## 维护记录
 

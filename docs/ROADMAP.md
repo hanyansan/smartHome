@@ -10,7 +10,7 @@
 - 稳定层脚本：`homeassistant\config\scripts.yaml` 里 6 个 `script.voice_light_*`
 - 工具链：`tools\pdf_extract.py`（读说明书）、`tools\ha_state_watch.py`（学语音值）、
   `tools\vmup_monitor.py`（抓串口帧）、`tools\lan_find_esphome.py` + `tools\port_scan.py`（找设备）
-- 备用桥：`services\voice-bridge\`（路线 S 用，暂不启动）
+- 备用桥：原 `services\voice-bridge\` 已于 2026-12-13 清理；抓串口帧仍用 `tools\vmup_monitor.py`
 
 ## ✅ P0.5 已完成（2026-12-08 22:57）：恢复 HA 运行环境
 
@@ -89,7 +89,7 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 - 用 `firmware\voice-snr991x\sdk\SnanerSpeechTools\snaner-app.exe` 打开
   `firmware\voice-snr991x\projects\cn\cn.sna`，确认/补全 12 条命令，生成并烧录
 - 烧完把开关拨回、重新上电；若 Wi-Fi 配置丢失就重新配网
-- 若串口同时输出 VMUP 帧，可用 `services\voice-bridge\` + `run-bridge.bat` 作为第二条链路
+- 若串口同时输出 VMUP 帧，可用 `py tools\vmup_monitor.py --port COM6 --raw` 抓帧验证（原串口桥 2026-12-13 已清理）
 
 验收：口头说"最大亮度"时，HA 里出现可识别的值，或 `script.voice_light_all_bright` 被调用。
 

@@ -1,13 +1,11 @@
-# Register a per-user logon task that brings Home Assistant up (and optionally the route-S voice bridge).
+# Register a per-user logon task that brings Home Assistant up.
 # No admin needed: the task runs as the current user at logon.
 # ASCII only (Windows PowerShell 5.1 mis-reads BOM-less UTF-8).
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File tools\install_autostart.ps1
-#   powershell -ExecutionPolicy Bypass -File tools\install_autostart.ps1 -Bridge COM5
 #   powershell -ExecutionPolicy Bypass -File tools\install_autostart.ps1 -Remove
 param(
-    [string]$Bridge = '',
     [switch]$Remove,
     [string]$TaskName = 'SmartHome-BootHA'
 )
@@ -34,9 +32,7 @@ if ($Remove) {
 if (-not (Test-Path $BootScript)) { Say ('missing script: ' + $BootScript); exit 1 }
 if (-not (Test-Path $LogDir)) { New-Item -ItemType Directory -Path $LogDir | Out-Null }
 
-$bridgeArg = ''
-if ($Bridge) { $bridgeArg = '-Bridge ' + $Bridge }
-$inner = "& '{0}' {1} *> '{2}'" -f $BootScript, $bridgeArg, $LogFile
+$inner = "& '{0}' *> '{1}'" -f $BootScript, $LogFile
 $argLine = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "' + $inner + '"'
 
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argLine -WorkingDirectory $Repo

@@ -21,21 +21,22 @@
         say: "{{ trigger.to_state.state | default('') }}"
     - choose:
         # ---- 电脑 / 音乐 ----
+        # 网易云不注册媒体会话，媒体键对它无效 → 走 button.pc_music_*（其内部发 Ctrl+Alt+P 等热键）
         - conditions: "{{ say == 'F4 F5 02 FB' }}"
           sequence:
             - service: button.press
               target:
-                entity_id: button.pc_media_play_pause
+                entity_id: button.pc_music_play
         - conditions: "{{ say == 'F4 F5 03 FB' }}"
           sequence:
             - service: button.press
               target:
-                entity_id: button.pc_media_next
+                entity_id: button.pc_music_next
         - conditions: "{{ say == 'F4 F5 04 FB' }}"
           sequence:
             - service: button.press
               target:
-                entity_id: button.pc_media_prev
+                entity_id: button.pc_music_prev
         - conditions: "{{ say == 'F4 F5 05 FB' }}"
           sequence:
             - service: button.press

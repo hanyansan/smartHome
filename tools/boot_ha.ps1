@@ -3,12 +3,7 @@
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File tools\boot_ha.ps1
-#   powershell -ExecutionPolicy Bypass -File tools\boot_ha.ps1 -Bridge COM5   # also start the route-S UART bridge
-#   powershell -ExecutionPolicy Bypass -File tools\boot_ha.ps1 -NoBridge      # HA only (default)
-param(
-    [string]$Bridge = '',
-    [switch]$NoBridge
-)
+param()
 
 $ErrorActionPreference = 'Continue'
 $Repo = 'D:\projects\smarthome'
@@ -16,24 +11,6 @@ $Docker = 'C:\Program Files\Docker\Docker\resources\bin\docker.exe'
 $Desktop = 'C:\Program Files\Docker\Docker\Docker Desktop.exe'
 
 function Say($msg) { Write-Host ("[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $msg) }
-
-function Start-VoiceBridge($port) {
-    # Route S only: SNR991X UART -> HA REST. Needs HA_TOKEN in the environment.
-    if ($NoBridge -or [string]::IsNullOrWhiteSpace($port)) { return }
-    if (-not $env:HA_TOKEN) {
-        Say 'HA_TOKEN is not set, bridge skipped. Run: setx HA_TOKEN "<long-lived token>" then log on again.'
-        return
-    }
-    $bridgeDir = Join-Path $Repo 'services\voice-bridge'
-    $logDir = Join-Path $Repo 'logs'
-    if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir | Out-Null }
-    Say ('starting voice bridge on ' + $port)
-    $bridgeArgs = @('bridge.py', '--port', $port)
-    Start-Process -FilePath 'py' -ArgumentList $bridgeArgs -WorkingDirectory $bridgeDir `
-        -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'voice-bridge.out.log') `
-        -RedirectStandardError (Join-Path $logDir 'voice-bridge.err.log')
-    Say ('bridge log: ' + (Join-Path $logDir 'voice-bridge.out.log'))
-}
 
 # 1) WSL2 engine (Docker Desktop needs it; enabling the optional feature alone is not enough)
 # Never call "wsl.exe --version" before the engine exists: the inbox stub blocks on an
@@ -114,7 +91,6 @@ for ($i = 1; $i -le 60; $i++) {
         $resp = Invoke-WebRequest -Uri 'http://localhost:8123/' -UseBasicParsing -TimeoutSec 3
         Say ("Home Assistant is up: HTTP {0}" -f $resp.StatusCode)
         Say 'Open http://localhost:8123 in a browser.'
-        Start-VoiceBridge $Bridge
         exit 0
     } catch {
         if ($i % 6 -eq 0) { Say ("still starting ... {0}s" -f ($i * 5)) }

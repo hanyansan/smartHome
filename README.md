@@ -44,16 +44,8 @@ powershell -ExecutionPolicy Bypass -File tools\boot_ha.ps1   # ★首选：起 C
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\install_autostart.ps1            # 只自启 HA
-powershell -ExecutionPolicy Bypass -File tools\install_autostart.ps1 -Bridge COM5   # 顺带起串口语音桥（路线 S）
 powershell -ExecutionPolicy Bypass -File tools\install_autostart.ps1 -Remove    # 撤销
 # 日志：logs\boot.log
-```
-
-```powershell
-cd services\voice-bridge
-py bridge.py --list-ports   # 语音模块串口
-py bridge.py --probe        # HA 里的灯
-py bridge.py                # 启动桥接（需 HA_TOKEN 环境变量）
 ```
 
 ## 调试工具
@@ -70,12 +62,10 @@ py tools\pdf_extract.py "firmware\voice-snr991x\docs\厂商说明书-中文声�
 ```text
 homeassistant\    HA 运行数据（容器挂载 /config）
 mosquitto\        MQTT broker 的配置与数据（config\passwd 不入库）
-services\         自研服务：voice-bridge（串口 → HA，备用）；
-                  pc-media（2026-12-13 的轮询方案，已被 HASS.Agent 取代，留作历史/回退）
+services\         自研服务：pc-voice（PC 麦克风语音卫星）、pc-media（网易云热键封装）
 firmware\         嵌入式固件工程：voice-snr991x（SNR991X 离线语音）
 tools\            启动/运维脚本（boot_ha、install_autostart、add_ha_local_hosts）+ 调试脚本
-docs\             架构、路线图、参考数据、语音指南、测试方案、踩坑手册（SKILLS.md）、说明书截图
-.clinerules\      给 AI 助手的项目规则摘要（每次会话自动加载，指向 docs\SKILLS.md）
+docs\             架构、路线图、参考数据、语音指南、语音栈设计、踩坑手册（SKILLS.md）、说明书截图
 logs\             脚本日志（boot.log / hosts_fix.log，不入库）
 ```
 

@@ -70,8 +70,7 @@ F4 | 06 | <id> | FB         # SDK 现存生成代码（第二个字节是长度�
 | 6 | 增大音量 | 12 | 最小亮度 |
 
 UART0 参数：**9600 / 8N1**，无校验。
-真实帧格式必须实机抓包确认（`py tools\vmup_monitor.py --port COMx --raw`），
-`services\voice-bridge\bridge.py` 对两种格式都兼容。
+真实帧格式必须实机抓包确认（`py tools\vmup_monitor.py --port COMx --raw`）。
 
 ## 4. 编译与烧录
 
@@ -80,7 +79,7 @@ UART0 参数：**9600 / 8N1**，无校验。
 - 推荐流程：用 GUI 一键生成+烧录，脚本方式只在排查编译错误时用
 - **烧录前把音箱底部小开关拨到右边**（说明书第 5 页："右拨动再烧录"），
   烧完拨回、重新上电
-- 串口被占用时会失败：先关掉 `voice-bridge`、串口助手、IDE 的串口插件
+- 串口被占用时会失败：先关掉串口助手、IDE 的串口插件、抓帧脚本
 
 ## 5. 与 Home Assistant 的关系
 
@@ -89,8 +88,8 @@ UART0 参数：**9600 / 8N1**，无校验。
 1. **ESPHome 直连**：设备里的 ESP8266 跑 ESPHome，HA 自动发现为
    `homeassistantvoice`，识别结果体现为 `button.*` 与 `sensor.*_ha_voice_string`。
    这条链路不需要本仓库的任何代码。
-2. **串口 → PC 桥**：`services\voice-bridge\bridge.py` 解析上面的帧，
-   调 HA 的 `script.voice_*`。只在需要自定义口令并让 PC 参与时用。
+2. **串口抓帧**：`py tools\vmup_monitor.py --port COM6 --raw` 直接看 UART 帧。
+   （原 `services\voice-bridge\` 串口桥已于 2026-12-13 清理，改由 ESPHome 直连。）
 
 注意：这个芯片**不联网**，也没有 HA 令牌，任何鉴权信息都不该写进固件。
 

@@ -48,11 +48,6 @@ D:\projects\smarthome\
 │   │   ├─ models\kws\           # sherpa-onnx KWS 模型 + keywords.txt（不入库）
 │   │   └─ .venv\                # Python 3.13（sherpa 只有 cp313 轮子，不入库）
 │   ├─ pc-media\                 # 媒体控制：media.ps1 + music_*.ps1（HASS.Agent 自定义命令调用）
-│   └─ voice-bridge\             # 备用链路（路线 S）：串口 → HA/MQTT
-│       ├─ bridge.py
-│       ├─ config.json
-│       ├─ requirements.txt
-│       └─ run-bridge.bat
 │
 ├─ firmware\                     # 嵌入式固件工程（只放固件相关）
 │   └─ voice-snr991x\            # ✅ 已从 "语音识别\" 迁移（2026-12-08）
@@ -85,8 +80,6 @@ D:\projects\smarthome\
 │   ├─ SKILLS.md                 # ★ 踩坑卡片 S01–S28（症状/根因/做法/验证/别再这样做）
 │   ├─ voice-manual\             # 说明书文字层 + 33 张截图（3.3 MB 证据留档）
 │   └─ REFERENCE.md              # 环境实测、32 个灯实体 ID、集成参数、协议记录
-│
-├─ .clinerules\                  # Cline 每次会话自动加载的项目规则（红线 6 条 → 指向 docs\SKILLS.md）
 │
 └─ logs\                         # 脚本日志：boot.log / hosts_fix.log（不入库）
 ```
@@ -139,9 +132,7 @@ D:\projects\smarthome\
 ```text
 [感知层]  SNR991X UART0 9600 8N1，帧 F4 F5 <cmd_id> FB（待抓包确认）
              ↓ USB 串口
-[适配层]  services\voice-bridge\bridge.py
-             ├─ 帧解析 → cmd_id → 去重 → 查 mapping
-             └─ REST 直连 HA | MQTT 发布
+[适配层]  ESPHome（设备里的 ESP8266 直连 HA；原 voice-bridge 串口桥 2026-12-13 清理）
                   ↓
 [中枢层]  Home Assistant（同上，仍然只调 script.voice_*）
 ```
@@ -238,7 +229,7 @@ C 只在 A/B 都不满足时考虑。
    - HA 运行数据：`homeassistant/config/` 下的 `.storage/`、`*.db`、`*.log*`、`secrets.yaml`、`deps/`、`.cache/`、`tts/`、`.cloud/`
    - 厂商 SDK 与固件产物：`firmware/**/sdk/`、`firmware/**/*.bin`、`firmware/**/*.7z`、`firmware/**/output/`、`*.rar`
      （原始压缩包已于 2026-12-08 删除，规则保留以防再次下载；`sdk/` 现在是厂商平台的**唯一副本**，别删）
-   - 凭据：`**/key.json`、`*.pem`、`*.crt`、`services/voice-bridge/config.local.json`
+    - 凭据：`**/key.json`、`*.pem`、`*.crt`
    - 日志与备份：`logs/`、`*.log`、`backups/`
    - Python：`__pycache__/`、`*.pyc`、`.venv/`
 
@@ -276,7 +267,7 @@ C 只在 A/B 都不满足时考虑。
 |---|---|---|
 | 1 | `HA Voice String` 的取值格式（中文口令 / 数字 ID） | 决定自动化怎么写（`tools\ha_state_watch.py` 实测） |
 | 2 | 固件自带口令表是否含"最大亮度/最小亮度" | 没有就只能走路线 S（改固件烧录） |
-| 3 | 串口是否同时输出 `F4 xx id FB` 帧 | 决定 `voice-bridge` 能不能作为第二条链路 |
+| 3 | 串口是否同时输出 `F4 xx id FB` 帧 | 抓帧用 `tools\vmup_monitor.py`（串口桥已清理） |
 | 4 | 设备放哪个房间、谁供电、是否要 PC 常开 | 决定后续是否做 MQTT/独立硬件 |
 | 5 | 语音控制"全部灯"还是先指定一两盏 | script 粒度（当前 6 个脚本含 `all` 和客厅） |
 | 6 | 是否要设备断网可用（纯局域网） | ESPHome 本身是局域网，但要断网实测确认 |

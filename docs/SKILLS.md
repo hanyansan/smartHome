@@ -101,18 +101,18 @@ $errs | ForEach-Object { Write-Output ('  L' + $_.Extent.StartLineNumber + ': ' 
 
 ## S03 Python 输出中文乱码
 
-**症状**：双击 `.bat` 正常；手动 `py bridge.py` 时中文变成 `鍏?32 涓?`、`鎴愬姛`。
+**症状**：双击 `.bat` 正常；手动跑 `py tools\vmup_monitor.py` 这类脚本时中文变成 `鍏?32 涓?`、`鎴愬姛`。
 
 **根因**：Windows 控制台代码页是 **936（GBK）**，而 Python 把中文按 UTF-8 写 stdout（或反过来），
 两边编码不一致 → 字节被按错的编码解码成乱码。
 
 **做法**
-- `.bat` 启动器里写 `chcp 65001 > nul`（本仓库 `run-bridge.bat`、`start.bat` 都有）。
+- `.bat` 启动器里写 `chcp 65001 > nul`（本仓库 `start.bat` 有）。
 - 手动跑时先设环境变量：PowerShell `$env:PYTHONIOENCODING='utf-8'`，cmd `set PYTHONIOENCODING=utf-8`。
 - 想让脚本自身更稳，可在入口写 `sys.stdout.reconfigure(encoding='utf-8', errors='replace')`
   ——**但本仓库不改 Python 源码**，统一靠环境变量/批处理解决（改了会和别的机器打架）。
 
-**验证**：`py services\voice-bridge\bridge.py --probe` 的「共 32 个 light 实体」显示正常。
+**验证**：`py tools\vmup_monitor.py --list-ports` 或 `py tools\voice_check.py` 的中文显示正常。
 
 **别再这样做**：把这当成"程序 bug"去改代码；或把输出改成英文来绕开（文档和播报都要中文）。
 
@@ -412,12 +412,12 @@ docker compose config | Select-String image
 **做法**
 - `setx HA_TOKEN "eyJ..."`（**用户级**，持久化，重开终端生效）。
 - 代码只读环境变量：`os.environ.get("HA_TOKEN")`；缺了就报错并提示怎么设。
-- `services\voice-bridge\config.json` 里 `ha.token` 保持占位符 `PUT_...`，
-  桥程序见到占位符应**拒绝启动并提示**（已实现）。
-- 每个脚本/工具都支持"令牌优先从环境变量取"，不要把令牌作为命令行参数（会进历史记录/日志）。
+- 配置文件里**不出现令牌**（历史遗留的 `config.local.json` 已随 `voice-bridge` 一起删除）。
+- 每个脚本/工具都"令牌优先从环境变量取"，不要把令牌作为命令行参数（会进历史记录/日志）。
 
-**验证**：`py services\voice-bridge\bridge.py --probe` → exit 0 且列出 32 个 light；
-`Select-String -Path services\voice-bridge\config.json -Pattern 'eyJ'` → 无命中。
+**验证**：注入 `$env:HA_TOKEN` 后
+`(Invoke-RestMethod http://127.0.0.1:8123/api/states -Headers @{Authorization="Bearer $env:HA_TOKEN"} -NoProxy).Count`
+→ 600 上下（2026-12-13 实测 632）；`git grep "eyJ"` → 无命中。
 
 **别再这样做**：`config.local.json` 里存令牌后忘了它没被 gitignore（当前已 ignore，
 但别依赖"刚好被忽略"）；或把令牌贴进聊天/日志/提交信息。
@@ -447,7 +447,7 @@ docker compose config | Select-String image
 4. 会看到两条无害 ERROR：`cert is not valid`（用户证书过期，会自动重签）、
    `Flow aborted: already_configured`（token 已保存）。**别去删集成重建**。
 
-**验证**：`py services\voice-bridge\bridge.py --probe` 列出 32 个 light。
+**验证**：`/api/states` 里 32 个 `light.xiaomi_*` 都在，且 `script.voice_light_*` 能调用。
 
 **别再这样做**：删掉集成重新添加（会丢 `entity_id` 和区域映射）；
 或去改 `config_flow.py` 里的回跳地址（升级会被覆盖，且属于改第三方代码）。
@@ -568,13 +568,13 @@ git rev-parse --short HEAD                                          # 提交号
 或者串口列表里有 COM4 但打不开。
 
 **根因**：Windows 串口是**独占**句柄。占用者常见：串口助手、`snaner-app.exe`（厂商上位机）、
-IDE 的串口插件、上一次没退干净的 `bridge.py`、某些 USB 转串口驱动工具。
+IDE 的串口插件、上一次没退干净的自写脚本、某些 USB 转串口驱动工具。
 
 **做法**
 - 先列口：`py tools\vmup_monitor.py --list-ports`（只列不打开）。
 - 找占用进程：`Get-CimInstance Win32_SerialPort` 看设备，配合关掉 GUI 工具；
   必要时 `Get-Process | Where-Object { $_.Name -match 'snaner|putty|bridge' }`。
-- 烧录前**必须先停桥**：`bridge.py` 退出后串口才释放。
+- 烧录前**必须先关掉所有占串口的程序**，串口句柄释放后才能烧。
 - 设备没插上时 COM4 可能是**别的设备**（本机 2026-12-08 就是这种情况）：
   对比插拔前后的 `--list-ports` 输出，确认哪一个是语音模块。
 
@@ -805,8 +805,7 @@ powershell -ExecutionPolicy Bypass -File tools\add_ha_local_hosts.ps1
 
 # 验 HA / 验链路
 (Invoke-WebRequest http://homeassistant.local:8123/ -UseBasicParsing -TimeoutSec 8).StatusCode   # 200
-cd services\voice-bridge; py bridge.py --probe                                                  # 32 个 light
-py bridge.py --selftest 11 --dry-run                                                            # 只打印，不真调
+py tools\voice_check.py                                                                         # 语音栈自检（TTS/KWS/端口）
 
 # 找设备
 py tools\port_scan.py --discover 192.168.31 -t 0.4     # 6053=ESPHome / 8123=HA / 80=路由器

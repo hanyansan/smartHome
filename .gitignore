@@ -12,7 +12,6 @@ homeassistant/config/.ha_run.lock
 
 # --- 敏感凭据 ---
 **/key.json
-services/voice-bridge/config.local.json
 *.pem
 *.crt
 # MQTT broker 密码文件与运行数据（2026-12-13 加）

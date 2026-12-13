@@ -17,7 +17,7 @@
 | `scenes.yaml` | 空 |
 | `scripts.yaml` | **19 个** `script.voice_light_*`（全屋/客厅/书房/主卧/走廊、阅读/电影/睡觉/亮度步进；稳定层）。**原来的 5 个 `pc_*` 信箱脚本已于 2026-12-13 删除**，PC 控制走 HASS.Agent 的 `button.pc_*` |
 | `config\themes` | ✅ 2026-12-08 补空目录 + `.gitkeep`。`configuration.yaml` 里有 `!include_dir_merge_named themes`，之前目录不存在（当前日志里未见报错，但补齐最稳妥） |
-| **复验（2026-12-13 15:05）** | 32 个 light **全部在线、0 个 unavailable**（`py bridge.py --probe`：3 盏亮 / 29 盏灭）；`GET /` → **200**、`GET /api/` → `API running.`（令牌有效）；容器 `Up 2h`、重启 0 次 |
+| **复验（2026-12-13 15:05）** | 32 个 light **全部在线、0 个 unavailable**（当时用 `bridge.py --probe` 统计：3 盏亮 / 29 盏灭；该脚本已于 2026-12-13 清理，改用 `/api/states` 或 HA 界面核对）；`GET /` → **200**、`GET /api/` → `API running.`（令牌有效）；容器 `Up 2h`、重启 0 次 |
 
 ### 1.1 宿主机容器环境（2026-12-08 实测，重要）
 
@@ -260,11 +260,11 @@ docker exec homeassistant sh -c "grep -c ERROR /config/home-assistant.log; grep 
 | 帧 | 口令（`/` 同义词） | HA 动作脚本 | 实测 |
 |---|---|---|---|
 | `F4 F5 01 FB` | 唤醒 `小肚小肚` | （忽略） | ✅ 每次唤醒都发 |
-| `F4 F5 02 FB` | 播放歌曲 / 播放音乐 | `script.pc_play_pause` | ✅ |
-| `F4 F5 03 FB` | 下一曲 / 下一首 | `script.pc_next` | — |
-| `F4 F5 04 FB` | 上一曲 / 上一首 | `script.pc_prev` | — |
-| `F4 F5 05 FB` | 电脑大声点 / 音量大点 | `script.pc_volume_up` | — |
-| `F4 F5 06 FB` | 电脑小声点 / 音量小点 | `script.pc_volume_down` | — |
+| `F4 F5 02 FB` | 播放歌曲 / 播放音乐 | `button.pc_music_play`（网易云热键，见 §12.2） | ✅ |
+| `F4 F5 03 FB` | 下一曲 / 下一首 | `button.pc_music_next` | — |
+| `F4 F5 04 FB` | 上一曲 / 上一首 | `button.pc_music_prev` | — |
+| `F4 F5 05 FB` | 电脑大声点 / 音量大点 | `button.pc_volume_up`（系统音量） | — |
+| `F4 F5 06 FB` | 电脑小声点 / 音量小点 | `button.pc_volume_down`（系统音量） | — |
 | `F4 F5 07 FB` | 书房开灯 / 开书房灯 | `script.voice_light_study_on` | — |
 | `F4 F5 08 FB` | 书房关灯 / 关书房灯 | `script.voice_light_study_off` | — |
 | `F4 F5 09 FB` | 主卧开灯 / 开主卧灯 | `script.voice_light_bedroom_on`（主卧灯 + 衣帽间） | — |

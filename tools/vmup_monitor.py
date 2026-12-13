@@ -5,8 +5,8 @@
 用途：
   1. 确认串口号与波特率是否正确
   2. 记录真实帧格式（F4 F5 xx FB / F4 06 xx FB / 其它），据此校正
-     services/voice-bridge/config.json 的 frame 节点
-  3. 主动发送一条测试帧，验证桥接程序解析逻辑
+     HA 自动化里的帧映射（homeassistant/config/automations.yaml）
+  3. 主动发送一条测试帧（原串口桥已删除，这里只用于核对帧格式）
 
 用法：
   py vmup_monitor.py --list-ports
