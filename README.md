@@ -2,13 +2,13 @@
 
 以 Home Assistant 为中枢的智能家居项目：**离线语音（SNR9902VR）→ HA → 小米灯 / 电脑媒体**。
 
-## 当前状态（2026-12-13）
+## 当前状态（2026-12-15）
 
 | 能力 | 状态 |
 |---|---|
 | 语音控灯 | ✅ 17 条口令：书房 / 主卧（含衣帽间）/ 走廊 / 阅读模式 / 电影模式 / 睡觉 / 全屋关灯 / 亮一点·暗一点 |
 | 语音控电脑 | ✅ 播放歌曲 / 下一曲 / 上一曲 / 电脑大声点 / 小声点（HASS.Agent + Mosquitto，登录自启，无需手动开程序） |
-| **PC 麦克风语音（「小豆豆」）** | ✅ 23 个意图：书房全套 + 场景模式 + 主卧/次卧 + 状态问答 + 电脑音乐/音量；sherpa-onnx KWS 唤醒（现场 5/6）、**可连说**、piper 语音回复；登录自启 + 崩溃拉起（`logs\pc-voice.log`） |
+| **PC 麦克风语音（「棉花糖」）** | ✅ 23 个意图：书房全套 + 场景模式 + 主卧/次卧 + 状态问答 + 电脑音乐/音量；sherpa-onnx KWS 唤醒 + **Qwen3-ASR** 转写（STT 0.4–0.7 s）、**可连说 / 停一下再说**、piper 语音回复；登录自启 + 崩溃拉起（`logs\pc-voice.log`）；自检 `py tools\voice_check.py`、一键重启 `tools\restart_pc_voice.ps1` |
 | 触发链路 | 音箱说词 → UART 帧 → `sensor.shu_fang_shuangxiangyuyin_voice_command_string` → `automation.yu_yin_kou_ling_dong_zuo` |
 | 一键重烧词表 | 工程 `firmware\voice-snr991x\projects\cn-voice-v1\`（芯片 **SNR9902VR** + 声学模型 **CN-1.3-V00969** + 授权音色，见 `REFERENCE.md` §11） |
 
@@ -17,7 +17,7 @@
 | 想做什么 | 看这里 |
 |---|---|
 | **第一次用语音设备** | [docs/VOICE_MODULE_GUIDE.md](docs/VOICE_MODULE_GUIDE.md) |
-| **PC 麦克风语音链路（小豆豆 + KWS + TTS）** | [docs/VOICE_STACK.md](docs/VOICE_STACK.md)、[docs/REFERENCE.md §12](docs/REFERENCE.md) |
+| **PC 麦克风语音链路（棉花糖 + KWS + Qwen3-ASR + TTS）** | [docs/VOICE_STACK.md](docs/VOICE_STACK.md)、[docs/REFERENCE.md §12](docs/REFERENCE.md) |
 | 了解整体结构与目录规范 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | 看阶段计划与验收标准 | [docs/ROADMAP.md](docs/ROADMAP.md) |
 | 灯实体 ID、集成参数、实测记录 | [docs/REFERENCE.md](docs/REFERENCE.md) |
@@ -55,6 +55,8 @@ py tools\ha_state_watch.py --match shuangxiangyuyin   # 看语音设备发出的
 py tools\lan_find_esphome.py               # mDNS + ARP 找 ESPHome 设备
 py tools\port_scan.py --discover 192.168.31   # 扫网段，找 6053(ESPHome)/80/8123(HA)
 py tools\pdf_extract.py "firmware\voice-snr991x\docs\厂商说明书-中文声控.pdf"
+py tools\voice_check.py                    # 语音 + Clash + HA + 32 灯 + 只读意图查询一键自检
+powershell -ExecutionPolicy Bypass -File tools\restart_pc_voice.ps1  # 停旧卫星/重建 whisper/起卫星/自检
 ```
 
 ## 目录速览

@@ -51,11 +51,13 @@ services:
     # 2026-12-13 实测 `rhasspy/wyoming-faster-whisper` 在 Docker Hub 已拉不到
     image: rhasspy/wyoming-whisper:latest
     restart: unless-stopped
-    # initial-prompt：把家名词表喂给 whisper，显著减少中文专名的同音字错误（书→输/树）
-    # beam-size 5：短句上 CPU 完全扛得住，准确率比默认 1 高一档
+    # 2026-12-15 按用户选择换 Qwen3-ASR（B 路线）：Whisper 对部分真实录音会进解码回退循环
+    # （10–24s，A 矩阵调 prompt/beam 无法消除），见 docs\ROADMAP.md「下一步」。
+    # Qwen3-ASR 支持 initial-prompt 偏置；SenseVoice 已否决（领域词错多）。
+    # 模型 rhasspy/qwen3-asr-0.6b-onnx-int4-merged 首次启动下载到 ./whisper/data（约 785MB，走 Clash）。
     command: >
-      --model small-int8 --language zh --beam-size 5
-      --initial-prompt "小豆豆 豆豆 书房 次卧 主卧 客厅 走廊 厨房 卫生间 阳台 衣帽间 打开 关闭 关掉 调到 最亮 最暗 调亮 调暗 亮一点 暗一点 暖一点 冷一点 氛围灯 灯 亮度 阅读模式 电影模式 游戏模式 影音模式 睡觉 晚安 看书 全屋关灯 全部关灯 放首歌 放音乐 播放音乐 听歌 下一曲 下一首 切歌 上一曲 上一首 暂停 继续 声音大一点 声音小一点 音量加减 多亮 亮不亮"
+      --stt-library qwen3-asr --language zh
+      --initial-prompt "棉花糖 书房 次卧 主卧 客厅 走廊 厨房 卫生间 阳台 衣帽间 打开 关闭 关掉 调到 最亮 最暗 调亮 调暗 亮一点 暗一点 暖一点 冷一点 氛围灯 灯 亮度 阅读模式 电影模式 游戏模式 影音模式 睡觉 晚安 看书 全屋关灯 全部关灯 放首歌 放音乐 播放音乐 听歌 下一曲 下一首 切歌 上一曲 上一首 暂停 继续 声音大一点 声音小一点 音量加减 多亮 亮不亮"
     ports:
       - "10300:10300"
     volumes:

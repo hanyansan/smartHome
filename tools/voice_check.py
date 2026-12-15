@@ -5,28 +5,30 @@
   A 端口（piper 10200 / whisper 10300 / HA 8123）
   B TTS 合成（实际问 piper 要一段音频，报 bytes/秒/峰值）
   C KWS 依赖（3.13 venv 有没有 sherpa-onnx、模型与词表在不在）
-  D KWS 离线命中率（调用 venv 里的 kws_sherpa.py 跑 templates / negatives）
   E 卫星配置与日志尾
+  F 家居链路（Clash 7897 / HA REST / 32 个灯 / 只读对话查询）
 
 用法：
-    py tools\\voice_check.py            # A B C E
-    py tools\\voice_check.py --offline  # 再加 D（会跑几十秒）
+    py tools\\voice_check.py
 """
 
 from __future__ import annotations
 
-import argparse
 import json
+import os
 import pathlib
 import socket
 import subprocess
 import sys
+import urllib.request
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 PC_VOICE = REPO / "services" / "pc-voice"
 VENV_PY = PC_VOICE / ".venv" / "Scripts" / "python.exe"
 MODEL_DIR = PC_VOICE / "models" / "kws"
 LOG = REPO / "logs" / "pc-voice.log"
+HA_BASE = "http://127.0.0.1:8123"
+HA_HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 OK, BAD, WARN = "[ok]  ", "[FAIL]", "[--]  "
 
@@ -41,6 +43,45 @@ def port_open(port: int, timeout: float = 1.5) -> bool:
         return False
     finally:
         s.close()
+
+
+def get_ha_token() -> str | None:
+    """只取 token，不打印；先环境变量，再 HKCU\\Environment。"""
+    token = os.environ.get("HA_TOKEN")
+    if token:
+        return token
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+            value, _ = winreg.QueryValueEx(key, "HA_TOKEN")
+            return value or None
+    except (ImportError, OSError):
+        return None
+
+
+def ha_request(path: str, token: str, payload: dict | None = None, timeout: float = 20.0):
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        HA_BASE + path,
+        data=data,
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        method="POST" if data is not None else "GET",
+    )
+    with HA_HTTP.open(req, timeout=timeout) as resp:
+        return json.load(resp)
+
+
+def ha_conversation(text: str, token: str) -> str:
+    data = ha_request(
+        "/api/services/conversation/process?return_response",
+        token,
+        {"text": text, "language": "zh-CN"},
+    )
+    try:
+        return data["service_response"]["response"]["speech"]["plain"]["speech"]
+    except (KeyError, TypeError):
+        return json.dumps(data, ensure_ascii=False)[:200]
 
 
 def check_ports() -> dict:
@@ -117,30 +158,6 @@ def check_kws() -> bool:
     return good
 
 
-def check_offline() -> bool:
-    print("D. KWS 离线命中率（真唤醒 / 负样本）")
-    py = str(VENV_PY) if VENV_PY.exists() else sys.executable
-    ok = True
-    for sub in ("templates", "negatives"):
-        directory = PC_VOICE / sub
-        if not directory.exists():
-            print(f"  {WARN} {sub}\\ 不存在，跳过")
-            ok = False
-            continue
-        out = subprocess.run(
-            [py, str(PC_VOICE / "kws_sherpa.py"), "--model-dir", str(MODEL_DIR), "--test-dir", str(directory)],
-            capture_output=True, text=True, timeout=600, cwd=str(PC_VOICE),
-        )
-        tail = [line for line in out.stdout.strip().splitlines() if line.strip()]
-        if out.returncode == 0 and tail:
-            print(f"  {OK if '(0/' not in tail[-1] or sub == 'templates' else WARN} {tail[-1]}")
-        else:
-            msg = (out.stderr.strip().splitlines() or ["(没有输出)"])[-1]
-            print(f"  {WARN} {sub}: {msg}")
-            ok = False
-    return ok
-
-
 def check_config() -> None:
     print("E. 卫星配置与日志")
     cfg_path = PC_VOICE / "config.json"
@@ -149,8 +166,7 @@ def check_config() -> None:
     except Exception as exc:
         print(f"  {WARN} 读不到 config.json：{exc}")
         cfg = {}
-    print(f"      唤醒词={cfg.get('wake_word')} 阈值={cfg.get('threshold')} 软门={cfg.get('gate_threshold')} "
-          f"引擎={cfg.get('wake_engine', 'dtw')} 播报={cfg.get('speak')} tts_port={cfg.get('tts_port')}")
+    print(f"      唤醒词={cfg.get('wake_word')} 播报={cfg.get('speak')} tts_port={cfg.get('tts_port')}")
     if LOG.exists():
         lines = LOG.read_text(encoding="utf-8", errors="replace").splitlines()
         print(f"  {OK} 日志 {LOG}（{len(lines)} 行）最后 3 行：")
@@ -160,20 +176,68 @@ def check_config() -> None:
         print(f"  {WARN} 还没有日志：{LOG}")
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="语音栈自检")
-    parser.add_argument("--offline", action="store_true", help="加跑 KWS 离线命中率（慢）")
-    args = parser.parse_args()
+def check_home() -> bool:
+    print("F. 家居/灯光链路")
+    ok = True
+    clash = port_open(7897)
+    print(f"  {OK if clash else BAD} clash          127.0.0.1:7897")
+    if not clash:
+        print("        Clash Verge 没开：容器到小米云会断，灯会陆续 unavailable")
+        ok = False
 
+    token = get_ha_token()
+    if not token:
+        print(f"  {WARN} 没找到 HA_TOKEN（环境变量/用户环境）；跳过 HA 检查")
+        return False
+    try:
+        states = ha_request("/api/states", token)
+    except Exception as exc:
+        print(f"  {BAD} HA REST /api/states 失败：{exc}")
+        return False
+
+    lights = [s for s in states if str(s.get("entity_id", "")).startswith("light.")]
+    unavailable = [s for s in lights if s.get("state") == "unavailable"]
+    counts: dict[str, int] = {}
+    for state in lights:
+        key = str(state.get("state"))
+        counts[key] = counts.get(key, 0) + 1
+    summary = " ".join(f"{k}={v}" for k, v in sorted(counts.items()))
+    if not lights:
+        print(f"  {BAD} /api/states 里没有 light.* 实体")
+        ok = False
+    elif unavailable:
+        names = []
+        for item in unavailable[:5]:
+            attrs = item.get("attributes") or {}
+            names.append(str(attrs.get("friendly_name") or item.get("entity_id")))
+        more = "…" if len(unavailable) > 5 else ""
+        print(f"  {BAD} light.* {len(lights)} 个，unavailable={len(unavailable)}（{', '.join(names)}{more}）")
+        ok = False
+    else:
+        print(f"  {OK} light.* {len(lights)} 个：{summary}")
+
+    try:
+        reply = ha_conversation("书房灯现在多亮", token)
+        bad = any(word in reply for word in ("抱歉", "找不到", "无法理解"))
+        print(f"  {OK if not bad else BAD} 只读查询「书房灯现在多亮」→ {reply[:120]}")
+        if bad:
+            ok = False
+    except Exception as exc:
+        print(f"  {BAD} HA conversation 查询失败：{exc}")
+        ok = False
+    return ok
+
+
+def main() -> int:
     print("=== 语音栈自检（只读）===")
     check_ports()
     tts_ok = check_tts()
     kws_ok = check_kws()
-    if args.offline:
-        check_offline()
     check_config()
+    home_ok = check_home()
     print()
-    print(f"结论：TTS {'可用' if tts_ok else '不可用'}；KWS {'就绪' if kws_ok else '未就绪'}")
+    print(f"结论：TTS {'可用' if tts_ok else '不可用'}；KWS {'就绪' if kws_ok else '未就绪'}；"
+          f"家居链路 {'正常' if home_ok else '有异常'}")
     return 0
 
 

@@ -1,7 +1,7 @@
 # 踩坑手册（可加载 Skill 集）
 
 > **怎么用**：新会话开始，先扫「§1 索引表」找相关卡片编号，说「加载 docs/SKILLS.md 的 S05、S06」
-> 即可只读需要的那几张；不确定就整篇读（约 810 行 / 46 KB，读一次比踩一次坑便宜）。
+> 即可只读需要的那几张；不确定就整篇读（约 1021 行 / 63 KB，读一次比踩一次坑便宜）。
 > 每张卡固定五段：**症状 → 根因 → 做法 → 验证 → 别再这样做**。
 > 硬数据（IP、实体 ID、版本号、灯清单）不写在这里，去 `docs/REFERENCE.md`，避免两处漂移。
 
@@ -46,11 +46,16 @@
 | S22 | 明明写了 `cmd_015`，实际发出的帧却是 `0x0D` | 工具**按列表顺序重编号**（唤醒 1，命令从 2 起） |
 | S23 | mosquitto 容器 `Restarting (13)`；HA 加 MQTT 报 `Failed to connect` / `not authorised` | passwd 权限 / `log_dest file` |
 | S24 | 说「阅读模式」回"找不到名为 阅读模 的设备"；电影模式只暗不亮；`intent_script.reload` 400 | custom_sentences 语言码 / 色温越界 / 新集成键要重启 |
-| S25 | 唤醒一半说法不灵；模板包络是「咔+停顿+词」；快慢模板互斥 | 回车键声进模板 / 起录条件 / 自然语速单档 |
+| S25 | （历史）DTW 模板包络是「咔+停顿+词」、快慢模板互斥 | 模板/DTW/enroll 已清理（2026-12-15）；仅留教训 |
 | S26 | 句式对了仍"无法理解"；状态问答"意外错误" | `[一][点]` / `on:` 布尔 / stop+action_response |
 | S27 | 装登录自启报 `SecurityException: Requested registry access is not allowed`；守护进程日志一行都写不出 | 沙箱挡 HKCU Run + `logs\` 子目录 / 判在跑别用进程列表 |
 | S28 | `pip install sherpa-onnx` 报 no matching distribution；卫星跑在 3.14 上用不了新唤醒 | sherpa 只有 cp313 轮子 / 用 miniconda 3.13 建 venv / 沙箱 pip 无网 |
-| S29 | 切到 KWS 后 `--test-dir templates` 是 0/10，现场却能唤醒；自己写的词条就是不触发 | 模板语速过快 / 重复音节词条 / text2token 缺 click |
+| S29 | （历史）切到 KWS 后离线模板 0/10、现场能唤醒；自己写的词条不触发 | 模板测试已删（2026-12-15）；词表/语速教训仍适用 |
+| S30 | 压 Docker Desktop 的 vhdx 只回收 0.01 GB；以为 `docker system df` 的差值就是空洞 | Docker Desktop / vhdx / Optimize-VHD / docker system prune |
+| S31 | 卫星运行时另开录音测试，MME 报错；门限被抬到 0.301 | PortAudioError / 两路麦克风 / 噪声校准 |
+| S32 | 唤醒了却「没听到命令」；门限 0.0196 大于正常语音 | prefill 当 started / WAKE_TIMEOUT / 滚动门限 |
+| S33 | 换唤醒词后 KWS 能唤醒但命令失败；strip_wake 误剥命令前缀 | 四处同步 / Qwen3 prompt / 短别名 |
+| S34 | STT 偶发 10–24 s / 领域词错 / 标点惹 HA | Whisper 回退循环 / Qwen3-ASR / clean_stt_text / 换后端先问 |
 
 ## S01 `.ps1` / `.bat` 必须纯 ASCII
 
@@ -697,6 +702,8 @@ Invoke-RestMethod http://127.0.0.1:8123/api/services/conversation/reload -Method
 
 ## S25 唤醒模板被"回车键声"污染（2026-12-13）
 
+> 2026-12-15：DTW 链路（`kws.py`/`enroll.py`/`templates/`/`negatives/`）已清理，本条只留作历史教训。
+
 **症状**：`enroll.py` 录了 10~12 遍，标定 margin 尚可，但现场**一半说法唤不醒**；把模板 wav 的 RMS 打出来，
 慢的那几遍是 `咔（0.1 s）→ 静 0.28 s → 词（0.2 s）`；快的那几遍连续，于是快慢两批的距离 0.65–0.84，
 `keep_best` 把整批快音当离群丢掉 → 换语速就哑。用 whisper 抽查模板，还能转出「好 来吧」「」这种压根不是唤醒词的东西。
@@ -797,6 +804,9 @@ VoiceStudyStatus:
 
 ## S29 换 KWS 后「离线模板一个都不认」，但现场能唤醒（2026-12-13）
 
+> 2026-12-15：离线模板测试（`--test-dir`、`voice_check.py --offline`）与 templates/negatives 已清理；
+> 本条的词表/语速教训仍适用。
+
 **症状**：切到 sherpa-onnx KWS，`kws_sherpa.py --test-dir templates` 是 **0/10**、`negatives` 0/12；
 换 int8/fp32 × chunk-8/16 四种组合仍然 0/10。但**同一套词表**：真人现场 6 喊 5 中，
 piper 合成的「小豆豆」（0.89 s）也稳定命中。
@@ -815,10 +825,135 @@ piper 合成的「小豆豆」（0.89 s）也稳定命中。
 - 改 `models\kws\keywords.txt` 后**必须重启守护进程**（启动时加载）。
 - 想让官方 CLI 可用：`services\pc-voice\.venv\Scripts\python.exe -m pip install click`（需联网）。
 
-**验证**：日志出现 `★ 唤醒（小豆/豆豆/小豆豆，预缓冲 1.0s）`；`py tools\voice_check.py --offline`
-只用来粗筛，别拿 0/10 当"坏了"。
+**验证**：日志出现 `★ 唤醒（…，预缓冲 1.0s）`；离线模板测试已删除，验收只看现场喊 10 次。
 
 **别再这样做**：用 templates 命中率给 KWS 打分；只写 3 音节词条；以为离线不行就是模型不能用。
+
+## S30 Docker Desktop 的 vhdx 压不动：`docker system df` 不等于空洞（2026-12-14）
+
+**症状**：按「9 GB → 3–4 GB」瘦身：`docker system prune -a` 没东西可删；停掉 Docker 后
+`Optimize-VHD -Mode Full` 只把 `docker_data.vhdx` 从 **9.01 GB** 压到 **9.00 GB**（回收 0.01 GB）。
+`docker system df -v`：whisper 3.17 GB、HA 3.65 GB、piper 840 MB、mosquitto 42.4 MB，全都在用；
+容器可写层合计 ~51 MB；卷 0；build cache 0。
+
+**根因**：`docker system df` 的镜像是解压后的层大小，vhdx 里还有压缩 blob / 文件系统 / 元数据
+（Docker Desktop 4.102，WSL2，containerd 镜像存储）。两者差 ~1.4 GB，不是空洞；按 df 反推
+「空洞 4–6 GB」的旧估算不成立。
+
+**做法**
+- 一次性压缩：管理员终端跑 `powershell -ExecutionPolicy Bypass -File tools\compact_docker_vhdx.ps1`
+  （`docker compose stop` → `docker desktop stop` → `wsl --shutdown` → `Optimize-VHD -Mode Full`）。
+- 压完用普通终端 `powershell -ExecutionPolicy Bypass -File tools\boot_ha.ps1` 拉起。
+- 真要再小，只能换小镜像（whisper 3.17 GB / HA 3.65 GB），不是压 vhdx 能解决的。
+
+**验证**：2026-12-14：`docker_data.vhdx` 9.01 → 9.00 GB；重启后 `http://localhost:8123/` = 200，
+端口 10200/10300/1883 都通，`py tools\voice_check.py` 全 ok；`pc-voice` 守护 pid 25652 未受影响。
+
+**别再这样做**：拿 `docker system df` 的差值当可回收空间；为了几百 MB 反复 `Optimize-VHD`；
+在镜像全被容器使用时指望 `docker system prune -a`。
+
+## S31 satellite 运行时另开录音测试：MME 崩、门限污染（2026-12-14）
+
+**症状**：PC 卫星常驻监听时，又起一个 `sounddevice.InputStream` 录同一只 Blue Snowball。
+随后日志出现 `PortAudioError: Unanticipated host error [PaErrorCode -9999]: 'There is no driver installed on your system.' [MME error 6]`；
+重启后 `环境噪声 rms=0.1003 → 说话门限 0.3010`，之后十分钟里的 KWS/Whisper 结果（`小哈声`/`小发声` 等）全不能当真。
+
+**根因**：两路同时抓同一个 MME 输入，驱动/共享资源被搞崩；卫星启动 1.5 s 的噪声校准正好撞上脏状态，
+门限被抬到远高于正常说话（正常 30 ms 帧峰值约 0.009）。
+
+**做法**
+- 测麦克风/唤醒前先停守护：`py tools\pc_voice_supervisor.py --stop`；测完用
+  `powershell -ExecutionPolicy Bypass -File tools\restart_pc_voice.ps1` 重启并自检。
+- 只读健康检查用 `py tools\voice_check.py`（不做麦克风录音）。
+
+**验证**：2026-12-14 停卫星后干净测试：正常音量整体 RMS 0.0030–0.0036，Whisper 仍正确转写
+`今天天气怎么样` / `打开书房灯`，KWS 命中 `小花生`；启动日志恢复 `环境噪声 rms=0.0012 → 说话门限 0.0040`。
+
+**别再这样做**：一边让 satellite 常驻监听，一边另开进程抓同一麦克风做长录音；把并发测试里的乱转写/低电平当作麦克风结论。
+
+## S32 唤醒了却「没听到命令」：prefill 当命令开始 + 启动噪声锁高门限（2026-12-15）
+
+**症状**：KWS 命中正常，日志先 `★ 唤醒`，随即 `…没听到命令，回到常听`；或只转出唤醒词/乱码。
+启动行 `环境噪声 rms=0.0065 → 说话门限 0.0196`，而正常说话 30 ms 帧峰值只有约 0.009；
+21:57 连续三次唤醒都没录到命令。
+
+**根因**：`record_from_stream` 用 `started = bool(prefill)` 把 1 s 预缓冲当成“命令已经开口”，
+于是 `WAKE_TIMEOUT=6s` 永远走不到，0.7 s 静音就结束录音；说话门限又只在启动时用 90 分位算一次并锁死，一次瞬态就能把整场门限抬爆。
+
+**做法**
+- `prefill` 只用于回填音频、`started=False`，等真正命令语音（最多 6 s）；
+- sherpa 循环维护最近约 6 s 的 30 ms 帧 RMS，取 **20 分位**估算底噪，
+  门限 `max(0.004, p20*3)` 滚动更新；唤醒日志打印 `门限 x.xxxx`；
+- 唤醒词自身的尾音会立刻越过门限：要求唤醒后语音累计 ≥ `MIN_COMMAND_SEC=0.35 s` 才允许静音收尾，
+  否则继续等（「棉花糖」停一下再说「暂停」不再只剩唤醒词；2026-12-15 现场验证）；
+- 静音结束仍 0.7 s、最长 5 s；别在卫星运行时另开录音（S31）。
+
+**验证**：模拟输入流：唤醒后停顿 0.9 s 仍能录到命令；不开口会完整等满 6 s 再返回 None。
+2026-12-15 22:35 重启日志 `环境噪声 rms=0.0013 → 说话门限 0.0040`；23:47 现场
+「棉花糖」停一下→「暂停」识别成功，STT 0.69 s。
+
+**别再这样做**：用 `bool(prefill)` 判断命令开始；用启动时一次的噪声值决定整场门限；把门限调低当万能解（先确认麦克风电平与噪声）。
+
+## S33 换唤醒词四处没同步 + `strip_wake` 把命令开头剥掉（2026-12-14~15）
+
+**症状**：KWS 认得新词，但 STT 转成 `小发声`/`小哈声`/`小化身`/`绵滑腾`，`strip_wake` 不认，
+HA 收到「这位管家…」之类；或自定义命令开头被吃掉：`小花生 花生多少钱` → `多少钱`、
+`小花生 小花盆怎么养` → `盆怎么养`。
+
+**根因**：当前唤醒词分散在 `config.json`、`models\kws\keywords.txt`、`satellite.py` 的 `WAKE_WORDS`、
+`docker-compose.yml` 的 whisper `--initial-prompt` 四处；换词漏一处就会“醒得了、听不懂”。
+`WAKE_WORDS` 曾混入历史词和「小花/花生」这种短别名，`strip_wake` 遍历整个表继续剥。
+TTS 合成有随机性，同一词多跑命中率波动很大，不能单独拿来选词。
+
+**做法**
+- 当前 `WAKE_WORDS` 只留当前词 + 观察到的完整误听（如 `棉花糖`/`绵花糖`/`绵滑腾`）；
+  `docker-compose.yml` 的 `--initial-prompt` 同步当前词；换词后用
+  `tools\restart_pc_voice.ps1`（compose 变了会重建 whisper 容器并重启卫星）。
+- 用 `strip_wake` 单测确认命令开头不被误剥；最终以现场 10 次和日志为准，不靠 TTS。
+
+**验证**：2026-12-15：`棉花糖 打开书房灯` → `打开书房灯`；`绵滑腾 放首歌` → `放首歌`；
+`棉花糖 花生多少钱` → `花生多少钱`（不再误剥）；Qwen3-ASR 对 TTS `棉花糖` 转写正确。
+
+**别再这样做**：只改 keywords 不改 prompt；把短别名/历史词混在当前剥离表里；拿 TTS 命中率决定唤醒词。
+
+## S34 STT 选型：Whisper 偶发 10–24 s、SenseVoice 领域词错（2026-12-15）
+
+**症状**：现场/离线部分真人短录音 STT 偶发 10–24 s（`satellite.py` 有 `耗时 STT` 日志）；
+静音/噪声空转 20+ s。`--vad-filter` 后静音/噪声降到 0.03–0.23 s，真人短句仍慢
+（旧真人录音 wake_06 3.3 s / wake_09 4.3 s / wake_12 10.8 s / neg_09 13.7 s，同文件稳定复现）。
+换镜像自带 SenseVoice 后速度 0.07–0.17 s，却把「打开书房灯」听成「打开树房凳」、
+「暗一点」→「案一点」、「棉花糖」→「棉华糖/棉花塘」，还带标点/emoji（`暂停。😊` 让 HA 报错）。
+
+**根因**
+1. 慢是 faster-whisper 的温度回退循环（长提示词/短音频触发，幻觉里会冒出提示词词条）。
+   wyoming 服务端没有关回退的开关；A 矩阵（`logs\stt-matrix.txt`）证明：
+   去掉提示词能压到 2.7–2.8 s 但 TTS 识别 1/7～0/7；短提示词与完整提示词同为 5/7，
+   但最坏仍 8.7–8.9 s；beam 1 无帮助（full_beam1 最慢 17.75 s）。
+2. 镜像 `rhasspy/wyoming-whisper:latest` 里显式 `--model small-int8` 会固定 faster-whisper；
+   `--stt-library auto` 对中文会选 funasr/SenseVoice（无提示词偏置，领域词错多）；
+   要 Qwen3 必须显式 `--stt-library qwen3-asr`（支持 `--initial-prompt`）。
+3. ASR 输出带标点；HA 对内嵌逗号/emoji 不友好（「棉花糖。书房灯，现在多亮。」→ 旧代码只剥首尾标点）。
+
+**做法**
+- 定稿：`docker-compose.yml` 的 whisper 容器 `--stt-library qwen3-asr --language zh
+  --initial-prompt "<家名词表>"`；模型 `rhasspy/qwen3-asr-0.6b-onnx-int4-merged` 缓存在
+  `whisper\data`（约 749.5 MB blobs；旧 Whisper 缓存已清）。
+- 卫星：识别后先 `clean_stt_text`（`re.sub(r"[\W_]+", "", text)`）再 `strip_wake`；
+  HA 兜底回复用 `shorten_reply` 口播「没听懂」（4.6 s → 0.9 s）。
+- 评估新后端用同一批音频：7 条 TTS 命令 + 9 条旧真人录音（原在
+  `services\pc-voice\templates|negatives`，2026-12-15 已随 DTW 清理删除）；看耗时分布 + TTS 命中数，
+  别用单条或纯 TTS 下结论；切换前先列取舍问用户。
+- 判活在跑用 `127.0.0.1:10300` 的 wyoming `describe` 收到回包；端口开不代表模型加载完
+  （首次启动下载 785 MB 时 docker-proxy 会接受连接后立刻断开）。
+
+**验证**（2026-12-15）
+- Qwen3：TTS 6/7（只错「暗一点」→「糖按一点」）、旧真人录音合计 3.03 s（最慢 0.57 s）；
+  现场暂停 0.69 s、关/开书房灯 0.42/0.39 s、状态查询 0.44 s。
+- 3 s 静音 0.90 s、3 s 噪声（rms 0.01）0.38 s → 都出「棉花糖。」，被 `strip_wake` 剥空、不触发动作。
+- 对照：Whisper full prompt 37.91 s / 最慢 15.06 s、TTS 5/7；SenseVoice TTS 多数领域词错。
+
+**别再这样做**：只加 `--vad-filter` 就以为慢修好了；用 `--model small-int8` 却想走 auto 后端；
+为省下载直接用无提示词的后端；用 TTS 结果代替现场真人验证；静音/噪声结果不去 `strip_wake` 里看。
 
 ## 附录 A 命令速查（本项目每天都在用）
 
@@ -870,7 +1005,7 @@ docker ps; docker exec homeassistant cat /config/.HA_VERSION
 1. **同一事实只写一处**，别处写「见 `REFERENCE.md` §1.3」。发现两处副本 → 合并掉一处。
 2. **数字带日期**，且来自命令输出（S19）。
 3. **改完文档跑一次里面的命令**，确认复制粘贴就能用（可验证才算写完，见 S02 的思路）。
-4. 新增踩坑 → 在 §1 索引表加一行，并在 `S20` 后面（附录 A 之前）追加一张 `S21` 卡（五段齐全）；
+4. 新增踩坑 → 在 §1 索引表加一行，并在附录 A 之前追加一张新编号卡（五段齐全）；
    卡里必须写「别再这样做」，否则下次还是会犯。
 
 ## 附录 C 变更记录
@@ -881,3 +1016,7 @@ docker ps; docker exec homeassistant cat /config/.HA_VERSION
 | 2026-12-13 | 新增 S21（烧录：芯片型号/声学模型/授权音色 + 开关与 BOOT 无关）、S22（工具按列表顺序重编号）、S23（Mosquitto 在 Windows 挂载下的 passwd 权限 + `log_dest` 坑）；索引表补 3 行 |
 | 2026-12-13 | 新增 S24（Assist 场景口令：`custom_sentences/zh-CN` 语言码、书房灯色温 3500–5000 K / 2700 报 500、新集成键需重启才能热重载）；索引表补 1 行 |
 | 2026-12-13 | 新增 S25（唤醒模板被回车键声污染）、S26（自定义意图四细节：`[一][点]`、`on:` 布尔键名、stop+action_response）；索引表补 2 行 |
+| 2026-12-13 | 新增 S27（开机常驻的沙箱坑）、S28（sherpa 要 3.13 venv）、S29（KWS 词表/语速/离线评估），索引表补 3 行 |
+| 2026-12-14 | 新增 S30（Docker Desktop vhdx 压缩实测收口） |
+| 2026-12-15 | 新增 S31–S33（并发麦克风污染、prefill/说话门限、唤醒词四处同步与 strip_wake 过度剥离）；索引范围改 S01–S33 |
+| 2026-12-15 | 新增 S34（STT 选型：Whisper 回退循环 / SenseVoice 领域词错 / Qwen3-ASR 定稿、`clean_stt_text`、换后端先问）；S32 补唤醒后停顿 `MIN_COMMAND_SEC`；S25/S29 标注为 DTW 历史、相关代码/录音已清理；索引范围改 S01–S34 |

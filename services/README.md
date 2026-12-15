@@ -5,7 +5,7 @@
 
 | 子目录 | 状态 | 作用 |
 |---|---|---|
-| `pc-voice\` | ✅ 在用（2026-12-13 起） | PC 麦克风语音卫星「小豆豆」：sherpa-onnx KWS 唤醒 → 录音 → wyoming-whisper → HA Assist → piper 播报。入口 `satellite.py`，守护 `tools\pc_voice_supervisor.py` |
+| `pc-voice\` | ✅ 在用（2026-12-13 起） | PC 麦克风语音卫星「棉花糖」：sherpa-onnx KWS 唤醒 → 录音 → Qwen3-ASR（wyoming，容器 whisper）→ HA Assist → piper 播报。入口 `satellite.py`，守护 `tools\pc_voice_supervisor.py` |
 | `pc-media\` | ✅ 在用 | 媒体控制：`media.ps1`（SMTC / 网易云热键）+ `music_*.ps1`（HASS.Agent 自定义命令调用，实体现为 `button.pc_music_*`） |
 
 > `voice-bridge\`（串口 → HA 的路线 S 桥）已于 2026-12-13 清理删除：

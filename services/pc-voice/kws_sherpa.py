@@ -14,8 +14,6 @@
 
 用法：
     py kws_sherpa.py --model-dir models\\kws --make-keywords words_raw.txt keywords.txt
-    py kws_sherpa.py --model-dir models\\kws --test-dir templates     # 离线命中率
-    py kws_sherpa.py --model-dir models\\kws --test-dir negatives     # 离线误报率
 
 satellite.py 里用的是 SherpaKws.accept()/poll() 流式接口。
 """
@@ -26,7 +24,6 @@ import argparse
 import pathlib
 import subprocess
 import sys
-import wave
 
 import numpy as np
 
@@ -93,25 +90,6 @@ class SherpaKws:
                 return text
         return None
 
-    # ------------------------------------------------------------- 离线测试
-    def detect_in_wav(self, path: pathlib.Path) -> list[str]:
-        with wave.open(str(path)) as w:
-            rate = w.getframerate()
-            if w.getnchannels() != 1 or w.getsampwidth() != 2:
-                raise ValueError(f"{path}: 只支持单声道 16bit")
-            pcm = w.readframes(w.getnframes())
-        samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
-        self.stream = self.spotter.create_stream()
-        found: list[str] = []
-        step = int(0.1 * rate)
-        for offset in range(0, len(samples), step):
-            self.accept(samples[offset:offset + step], rate)
-            hit = self.poll()
-            if hit:
-                found.append(hit)
-        return found
-
-
 def make_keywords(model_dir: pathlib.Path, raw: pathlib.Path, out: pathlib.Path) -> int:
     """把「小豆豆 :2.0 #0.6」这种原始词表转成 sherpa 的 token 词表。"""
     phone = model_dir / "en.phone"
@@ -134,28 +112,9 @@ def make_keywords(model_dir: pathlib.Path, raw: pathlib.Path, out: pathlib.Path)
     return code
 
 
-def test_dir(kws: SherpaKws, directory: pathlib.Path) -> int:
-    wavs = sorted(directory.glob("*.wav"))
-    if not wavs:
-        print(f"{directory} 里没有 wav")
-        return 1
-    hit = 0
-    for path in wavs:
-        found = kws.detect_in_wav(path)
-        ok = bool(found)
-        hit += ok
-        print(f"  {path.name:<14} {'命中 ' + ','.join(found) if ok else '—'}")
-    print(f"{directory.name}: {hit}/{len(wavs)} 命中")
-    return 0
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description="sherpa-onnx KWS 自检 / 词表生成")
+    parser = argparse.ArgumentParser(description="sherpa-onnx KWS 词表生成")
     parser.add_argument("--model-dir", default=str(DEFAULT_MODEL_DIR))
-    parser.add_argument("--keywords-file")
-    parser.add_argument("--score", type=float, default=1.0)
-    parser.add_argument("--threshold", type=float, default=0.25)
-    parser.add_argument("--test-dir", help="目录里的 wav 逐个跑，打印命中率")
     parser.add_argument("--make-keywords", nargs=2, metavar=("RAW", "OUT"), help="原始词表 -> token 词表")
     args = parser.parse_args()
 
@@ -163,19 +122,8 @@ def main() -> int:
     if args.make_keywords:
         raw, out = (pathlib.Path(p) for p in args.make_keywords)
         return make_keywords(model_dir, raw, out)
-
-    try:
-        kws = SherpaKws(model_dir, args.keywords_file, args.score, args.threshold)
-    except ImportError:
-        print("没装 sherpa-onnx：py -3.13 -m pip install sherpa-onnx")
-        return 2
-    try:
-        if args.test_dir:
-            return test_dir(kws, pathlib.Path(args.test_dir))
-        print("用法：--test-dir <dir> 或 --make-keywords RAW OUT")
-        return 0
-    finally:
-        pass
+    parser.print_help()
+    return 1
 
 
 if __name__ == "__main__":

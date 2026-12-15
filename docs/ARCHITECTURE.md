@@ -29,7 +29,7 @@
 ```text
 D:\projects\smarthome\
 ├─ README.md                     # 项目入口索引（一页纸，指向各子文档）
-├─ docker-compose.yml            # HA 服务编排（后续加入 mosquitto）
+├─ docker-compose.yml            # 容器编排：homeassistant / whisper(STT: Qwen3-ASR) / piper(TTS) / mosquitto
 ├─ start.bat / stop.bat / logs.bat   # 简易快捷方式（完整启动用 tools\boot_ha.ps1）
 ├─ .gitignore                    # 排除运行数据与密钥
 │
@@ -44,7 +44,7 @@ D:\projects\smarthome\
 │       └─ custom_components\xiaomi_home\
 │
 ├─ services\                     # 自研服务（PC 侧运行，可以后 Docker 化）
-│   ├─ pc-voice\                 # ★ PC 麦克风语音卫星（小豆豆）：satellite / kws* / wyoming_*
+│   ├─ pc-voice\                 # ★ PC 麦克风语音卫星（棉花糖）：satellite / kws_sherpa / wyoming_*
 │   │   ├─ models\kws\           # sherpa-onnx KWS 模型 + keywords.txt（不入库）
 │   │   └─ .venv\                # Python 3.13（sherpa 只有 cp313 轮子，不入库）
 │   ├─ pc-media\                 # 媒体控制：media.ps1 + music_*.ps1（HASS.Agent 自定义命令调用）
@@ -69,15 +69,17 @@ D:\projects\smarthome\
 │   ├─ pc_voice_supervisor.py    # ★ 卫星守护：单实例锁 + 崩溃拉起 + logs\pc-voice.log
 │   ├─ install_pc_voice_autostart.ps1  # 登录自启（HKCU Run，写不进回退启动文件夹）
 │   ├─ setup_voice_stack.ps1     # 一键装：piper 容器 + 3.13 venv + KWS 模型 + 自检
-│   ├─ voice_check.py            # 语音栈自检（端口 / TTS 合成 / KWS 依赖 / 配置与日志）
+│   ├─ voice_check.py            # 语音栈自检（端口 / TTS 合成 / KWS 依赖 / 配置与日志 / 家居链路）
+│   ├─ restart_pc_voice.ps1      # 一键重启 PC 语音栈（compose 变了才重建 whisper）
+│   ├─ compact_docker_vhdx.ps1   # 压 Docker Desktop 的 vhdx（实测收益很小，见 S30）
 │   └─ pdf_extract.py            # 导出 PDF 文字层与截图（无 OCR 也能读说明书）
 │
 ├─ docs\                         # 项目文档
 │   ├─ ARCHITECTURE.md           # 本文件
 │   ├─ ROADMAP.md                # 阶段与验收
 │   ├─ VOICE_MODULE_GUIDE.md     # ★ 语音设备说明书解读 + 使用步骤
-│   ├─ VOICE_STACK.md            # ★ PC 语音栈设计（KWS + Whisper + HA + Piper）与实测
-│   ├─ SKILLS.md                 # ★ 踩坑卡片 S01–S28（症状/根因/做法/验证/别再这样做）
+│   ├─ VOICE_STACK.md            # ★ PC 语音栈设计（KWS + Qwen3-ASR + HA + Piper）与实测
+│   ├─ SKILLS.md                 # ★ 踩坑卡片 S01–S33（症状/根因/做法/验证/别再这样做）
 │   ├─ voice-manual\             # 说明书文字层 + 33 张截图（3.3 MB 证据留档）
 │   └─ REFERENCE.md              # 环境实测、32 个灯实体 ID、集成参数、协议记录
 │

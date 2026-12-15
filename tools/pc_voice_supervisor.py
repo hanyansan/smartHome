@@ -140,6 +140,11 @@ def child_python() -> str:
 
 
 def cmd_status(log_dir: Path) -> int:
+    # 日志里可能出现 GBK 编不了的字符（识别文本/符号）；打印时替换而不是崩掉
+    try:
+        sys.stdout.reconfigure(errors="replace")
+    except (AttributeError, ValueError):
+        pass
     lock_path = log_dir / "pc-voice.lock"
     pid_path = log_dir / "pc-voice.pid"
     log_path = log_dir / "pc-voice.log"
@@ -233,7 +238,7 @@ def run_forever(log_dir: Path, restart_delay: float = RESTART_MIN, max_restarts:
             started = time.time()
             proc = subprocess.Popen(
                 [python, str(SATELLITE)],
-                cwd=str(SATELLITE.parent),          # satellite 用相对路径 import kws
+                cwd=str(SATELLITE.parent),          # satellite 用相对路径 import kws_sherpa
                 stdin=subprocess.DEVNULL,
                 stdout=log.stream,
                 stderr=subprocess.STDOUT,

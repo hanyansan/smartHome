@@ -66,12 +66,21 @@
 - **MQTT（2026-12-13 起）**：`mosquitto` 容器（`eclipse-mosquitto:2`，1883），与 HA 同网络；
   HA 集成里 Broker 填 **`mosquitto`**（不是 127.0.0.1），Windows 侧 HASS.Agent 填 `127.0.0.1`。
   两个坑见 `SKILLS.md` S23（`passwd` 权限、`log_dest` 必须 stdout）。
-- **PC 卫星唤醒词是「小豆豆」**（2026-12-13 起，`services\pc-voice\config.json`），与 ESP8266 固件里的
-  **「小黑小黑」不是同一个词**——两条链路各认各的。阈值 `0.58`、软门上限 `0.72`，细节见 `REFERENCE.md` §12。
-- **PC 卫星唤醒引擎（2026-12-13 23:25 起跑新引擎）**：`config.json` 的 `wake_engine` = `sherpa`
-  （sherpa-onnx KWS，开放词表，现场 6 喊 5 中；词表 `services\pc-voice\models\kws\keywords.txt`，
-  **改词表要重启守护进程**）；`dtw` = 旧模板匹配（阈值 0.58 + 软门 0.72），留着兜底。
-  设计与实测见 `docs\VOICE_STACK.md`。
+- **PC 卫星唤醒/STT**：唤醒用 **sherpa-onnx KWS**（开放词表；`config.json` 只有 `wake_word` /
+  `speak` / `tts_port`；词表是 `services\pc-voice\models\kws\keywords.txt` 里的
+  `m ián h u ā t áng :2.0 #0.25 @棉花糖`，**改词表要重启守护进程**）。唤醒词是「棉花糖」
+  （2026-12-15 起，`services\pc-voice\config.json`），与 ESP8266 固件里的「小黑小黑」不是同一个词。
+  **STT 是 Qwen3-ASR**（`docker-compose.yml` 的 whisper 容器：`--stt-library qwen3-asr --language zh
+  --initial-prompt "<家名词表>"`，模型 `rhasspy/qwen3-asr-0.6b-onnx-int4-merged`，缓存 `whisper\data`）；
+  唤醒词、Qwen3 提示词、`strip_wake` 要同步（S33）。旧 DTW 链路（`kws.py`/`enroll.py`/模板/负样本）
+  已于 2026-12-15 清理。
+- **PC 卫星录音/门限**：唤醒后最多等 6 s 开口；语音累计 ≥ `MIN_COMMAND_SEC=0.35 s` 才允许用
+  0.7 s 静音收尾（唤醒词后停一下再说命令也行，连说也支持，2026-12-15 实测）。预缓冲不算命令已开口；
+  说话门限按最近约 6 s 帧 RMS 的 20 分位滚动、下限 0.004（S32）。`strip_wake` 前先用
+  `clean_stt_text` 去标点/emoji/空白；HA 默认兜底回复口播换成「没听懂」。设计与实测见
+  `docs\VOICE_STACK.md`。
+- **PC 卫星运行中不要另开进程录同一麦克风**（2026-12-14 实测 MME 报 `PortAudioError`，
+  现场门限被抬到 0.3010，结果全污染；`SKILLS` S31）。测麦克风先停 supervisor。
 - **PC 卫星开机常驻（2026-12-13 22:33 起）**：自启是 **HKCU Run 值 `SmartHome-PCVoice`**
   = `pythonw.exe <repo>\tools\pc_voice_supervisor.py`（守护：单实例锁 + 崩溃拉起 + `logs\pc-voice.log`）。
   装/卸用 `tools\install_pc_voice_autostart.ps1`（`-StartNow` / `-Remove`）。
@@ -85,11 +94,15 @@
 ## 干活方式
 
 - 改脚本前先静态解析（`Parser::ParseFile`，见 `S02`）；改完**跑一次幂等路径 + 回读校验**才算完成。
+- **换方案先问**：排查中要换后端 / 组件 / 参数路线（尤其要下大模型的），先把选项、代价和取舍
+  列出来，等 user 点头再改，不要先改了再说；等长操作（如模型下载）开始前先说明要等多久
+  （2026-12-15 约定）。
 - 文档里的每个数字来自命令输出并带日期（`S19`）；同一事实只维护一处，别处写「见 X 节」。
-- 不确定就查 `docs/SKILLS.md` 的索引表（S01–S29：编码、hosts、代理、Git、WSL、Docker、令牌、
+- 不确定就查 `docs/SKILLS.md` 的索引表（S01–S34：编码、hosts、代理、Git、WSL、Docker、令牌、
   小米集成、扫不到设备、清磁盘、串口独占、烧录型号/音色、工具重编号、mosquitto、
   Assist 场景口令（语言码/色温/`[一][点]`/`on:` 布尔）、唤醒模板污染、常驻安装的沙箱坑、
-  换唤醒引擎要 3.13 venv、KWS 词表与语速…），别凭记忆猜。
+  换唤醒引擎要 3.13 venv、KWS 词表与语速、Docker vhdx 压缩实测、并发麦克风污染、
+  prefill/说话门限、唤醒词四处同步/strip_wake、STT 选型/回退循环…），别凭记忆猜。
 - **新逻辑优先 Python**（`tools\` 惯例：标准库 + 可选 pyserial）；`.ps1` 只做系统层
   （提权 / hosts / 计划任务 / 等端口），保持 5.1 + 纯 ASCII。只有交互层需要 7。
   **例外**：Windows 媒体会话（SMTC / WinRT）只能用 `powershell.exe` 5.1 跑，PowerShell 7 不支持。
@@ -103,7 +116,8 @@ py tools\ha_state_watch.py --match shuangxiangyuyin           # 看语音设备�
 py tools\vmup_monitor.py --port COM6 --raw                     # 直接抓音箱 UART（9600 8N1）
 py tools\port_scan.py --arp                                    # 列 ARP（--discover 的 ping 在沙箱里无效）
 powershell -ExecutionPolicy Bypass -File services\pc-media\media.ps1 status   # PC 媒体会话（SMTC，须 5.1）
-py tools\voice_check.py                                       # 语音栈自检（TTS/KWS/端口/日志）
+py tools\voice_check.py                                       # 语音 + Clash + HA + 32 灯 + 只读意图查询自检
+powershell -ExecutionPolicy Bypass -File tools\restart_pc_voice.ps1  # 重启 PC 语音栈（含 whisper 重建）并自检
 ```
 
 长驻进程（卫星守护、监视脚本、等 8123）用后台任务方式跑并读输出，不要阻塞对话。
@@ -119,3 +133,6 @@ py tools\voice_check.py                                       # 语音栈自检�
 | 2026-12-13 | P5 开机常驻：新增 `tools\pc_voice_supervisor.py`（守护）+ `tools\install_pc_voice_autostart.ps1`（HKCU Run，回退启动文件夹），实测崩溃拉起；环境事实补常驻事实；`SKILLS` 新增 S27、索引范围改 S01–S27 |
 | 2026-12-13 | P5 语音栈升级开跑：设计 `docs\VOICE_STACK.md`；新增 `piper` 服务、`wyoming_tts.py`、`kws_sherpa.py`、`tools\voice_check.py`（自检）、`tools\setup_voice_stack.ps1`（一键装）；satellite 双引擎 + 1 s 预缓冲连说；环境事实补 miniconda 3.13；`SKILLS` 新增 S28、索引范围改 S01–S28 |
 | 2026-12-13 | P5 语音栈升级落地：sherpa KWS 现场 6 喊 5 中 + 连说 + piper 播报（`VOICE_STACK.md` §8）；默认引擎切 `wake_engine=sherpa`，卫星跑 3.13 venv；`SKILLS` 新增 S29（KWS 词表/语速/离线评估陷阱）；**项目清理**：删 voice-bridge、.clinerules、media agent、VOICE_TEST_PLAN、旧录音备份，修 `boot_ha`/`install_autostart` 的 -Bridge 与 format bug，音箱链路音乐帧改指 `button.pc_music_*`；索引范围改 S01–S29 |
+| 2026-12-14 | Docker 瘦身实测收口：prune 无物可删 + `tools\compact_docker_vhdx.ps1` 压 vhdx **9.01→9.00 GB**（-0.01）；`SKILLS` 新增 S30、索引范围改 S01–S30；PC 语音自启 Run 值改指 venv `pythonw.exe`（修掉 2026-12-13 安装时的系统 3.14 路径） |
+| 2026-12-15 | PC 语音收口：唤醒词定「棉花糖」，同步 KWS 词表 / Whisper prompt；修 `record_from_stream` 把 prefill 当命令开始（`WAKE_TIMEOUT` 失效）、说话门限被启动噪声一次锁定（改滚动 20 分位 + 下限 0.004）、`strip_wake` 历史词/短别名过度剥离；新增 `tools\restart_pc_voice.ps1`、`voice_check.py` F 段（Clash/HA/灯/只读查询）；`SKILLS` 新增 S31–S33、索引范围改 S01–S33；文档与桌面清单同步，清理 `logs\mic-check*` 测试录音 |
+| 2026-12-15 | PC 语音 STT 收口：换 **Qwen3-ASR**（Whisper 10–24s 回退循环、SenseVoice 领域词错多已否决并清理）；修唤醒后停顿被截断（`MIN_COMMAND_SEC=0.35`）；`clean_stt_text`（去标点/emoji）+ `shorten_reply`（兜底口播「没听懂」）；**清理旧 DTW 链路**（`kws.py`/`enroll.py`/`templates/`/`negatives/`/`wake_engine`/软门/配置旧键）+ 未用模型缓存（small-int8、whisper-tiny，约 245 MB）；`voice_check.py` 去掉离线模板段；`SKILLS` 新增 S34、索引范围改 S01–S34；文档同步；**唤醒质量待优化＝下一阶段优先 todo** |

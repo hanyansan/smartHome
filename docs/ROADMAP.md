@@ -100,6 +100,9 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 
 ### 已打通（有实测）
 
+> 2026-12-13~15 的演进记录（保留作历史）；当前设计以 `docs/VOICE_STACK.md` 为准——
+> DTW/Whisper/SenseVoice 的旧代码与缓存已于 2026-12-15 清理，STT 现为 Qwen3-ASR。
+
 | 环节 | 状态 | 证据 |
 |---|---|---|
 | 本地 STT | ✅ `whisper` 容器（`rhasspy/wyoming-whisper`，10300，模型 `small-int8`，带领域提示词） | 用样本 wav 转出「欢迎使用…唤醒我」 |
@@ -115,27 +118,53 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 | 电脑音乐按键 | ✅ 2026-12-13 22:22 | 下一曲/上一曲/声音大/声音小/暂停 → 5 个 `button.pc_*` 时间戳同为 22:22:49 |
 | 开机常驻（登录自启 + 崩溃拉起 + 日志） | ✅ 2026-12-13 22:33 | HKCU Run 值 `SmartHome-PCVoice` = `pythonw.exe tools\pc_voice_supervisor.py`；日志 `logs\pc-voice.log` 有「常听中…」；杀掉 satellite（code=9）→ **3 s 后新 pid 拉起**（测试日志里 29644 → 5888，见 `SKILLS.md` S27）；同晚 22:36 守护态现场两遍「小豆豆」距离 **0.523 / 0.514**（阈值 0.58，未走软门），日志有 `★ 唤醒` |
 | 语音栈升级（sherpa KWS + piper TTS） | ✅ 2026-12-13 23:25 | 设计见 `docs\VOICE_STACK.md`；`piper` 服务（10200，zh_CN-huayan-medium）、`wyoming_tts.py`、`kws_sherpa.py`（开放词表）、satellite 双引擎 + **1 s 预缓冲（连说）**；**现场 6 喊 5 中**（小豆/豆豆/小豆豆 三种词条都触发）、一次说完被接住、同一轮 `播报 2.6s`；`wake_engine=sherpa` 已是默认，卫星跑 3.13 venv（`SKILLS` S28/S29） |
+| 唤醒词换「棉花糖」+ 提示词同步 | ✅ 2026-12-15 | 候选迭代后定「棉花糖」；同步 `config.json` / `models\kws\keywords.txt` / `satellite.py` 的 `WAKE_WORDS` / whisper `--initial-prompt`；现场可唤醒；Whisper 对 TTS `棉花糖` 转写正确 |
+| 唤醒后录音/门限修复 + 工具化 | ✅ 2026-12-15 | 预缓冲不再当命令已开口；说话门限改最近约 6 s 帧 RMS 的 20 分位滚动（下限 0.004）；`strip_wake` 拆 sherpa/DTW 词表；新增 `tools\restart_pc_voice.ps1`、`voice_check.py` F 段（Clash/HA/32 灯/只读查询）；22:35 启动日志 `环境噪声 rms=0.0013 → 说话门限 0.0040` |
 
-### 下一步（2026-12-13 收工，明天从这里接）
+### 下一步（2026-12-15 更新）
 
-0. **Docker 瘦身 + 压 vhdx**（用户 2026-12-13 已批准）：`docker_data.vhdx` 实测 **9.00 GB**
-   （23:44 仍在写）。构成估算：4 个镜像 ~2.7–3.4 GB（HA stable / wyoming-whisper / wyoming-piper /
-   mosquitto）、容器可写层+日志几百 MB、**空洞 ~4–6 GB**（vhdx 只长不缩；仓库 0 个 Dockerfile、无 build cache；
-   模型与配置都 bind mount 在 D 盘，占 `whisper 245 MB / piper 60 MB / KWS 39 MB`，不在 vhdx 里）。
-   步骤：① 真终端 `docker system df -v` 取准数（沙箱拦 docker，只能用户跑）
-   ② `docker system prune -a` 后 `docker compose up -d` 重拉 ③ 关 Docker Desktop + `wsl --shutdown`，
-   用 `Optimize-VHD`/diskpart 压 `docker_data.vhdx`（预期 9 GB → 3–4 GB）
+> **交接给新会话的当前优先项（2026-12-15 23:59）**
+> - ✅ **PC 语音 STT 已收口（2026-12-15 23:50 现场实测）**：
+>   - 方案：`docker-compose.yml` 用 **Qwen3-ASR**（`--stt-library qwen3-asr --language zh
+>     --initial-prompt "<完整家名词表>"`，模型 `rhasspy/qwen3-asr-0.6b-onnx-int4-merged`
+>     在 `whisper/data`）。Whisper 10–24s 是解码回退循环，`--vad-filter` 只解决静音/噪声空转；
+>     A 矩阵（`logs\stt-matrix.txt`）证明调 prompt/beam 无效；SenseVoice 领域词错多已否决并清理。
+>   - 离线复测：TTS 6/7（只错「暗一点」→「糖按一点」）、旧真人录音合计 3.03s（最慢 0.57s）；
+>     静音/噪声输出「棉花糖。」会被 `strip_wake` 剥空。
+>   - 现场：23:47「棉花糖」→停一下→「暂停」STT **0.69s**；关/开书房灯 0.42/0.39s；23:49 重启后
+>     `clean_stt_text` 生效（识别带 `→` 清理结果），23:50「书房灯现在多亮」STT **0.44s**、
+>     HA 回亮度状态。唤醒后停顿截断修复（`MIN_COMMAND_SEC=0.35s`）已一并验证。
+> - **下一步（按用户既定顺序）**：① ✅ 缩短失败回复（`shorten_reply` 已生效：2026-12-15 23:51:14
+>   实测 HA 兜底回复 → 口播「没听懂」0.9 s）→ ② TTS 语气/音色 → ③ 常用固定短回复缓存。
+> - **下一阶段优先（用户 2026-12-15 提出）**：把「棉花糖」唤醒做得更好——目前没有量化基线。
+>   先测：连喊 20 次成功率、不同距离/音量/环境噪声、播报中/电视声误唤醒；再评估 KWS 词条/阈值、
+>   模型/引擎（Porcupine、openWakeWord 等）。**换引擎前先列取舍问用户**。
+> - **2026-12-15 清理（已完成）**：删旧 DTW 链路（`kws.py`/`enroll.py`/`templates/`/`negatives/`、
+>   `satellite.py` 的 `run_dtw`/`--wake-engine`/软门、`config.json` 旧键、`voice_check.py` 离线段、
+>   `kws_sherpa.py --test-dir`）；删旧 Whisper 缓存（small-int8、whisper-tiny，约 245 MB；`whisper/data`
+>   只剩 Qwen3）；文档同步（VOICE_STACK 重写、REFERENCE §12、README、services/README、AGENTS、SKILLS 标注）；
+>   Docker 实测 4 容器/4 镜像全在用、0 dangling/0 卷/0 build cache，无需 prune。
+> - 所有改动仍未提交（`git status`）——收尾时一起提交。约定：换方案先问、先列取舍（2026-12-15）。
+
+0. ✅ **Docker 瘦身 + 压 vhdx（2026-12-14 实测收口）**：`docker system df -v` 显示 4 个镜像全在用
+   （whisper 3.17 GB / HA 3.65 GB / piper 840 MB / mosquitto 42.4 MB；容器可写层合计 ~51 MB；
+   卷 0、build cache 0）→ **无物可删**，`prune -a` 跳过。新增 `tools\compact_docker_vhdx.ps1`
+   （`docker compose stop` → `docker desktop stop` → `wsl --shutdown` → `Optimize-VHD -Mode Full`），
+   把 `docker_data.vhdx` 从 **9.01 GB 压到 9.00 GB（只回收 0.01 GB）**。昨天「空洞 4–6 GB /
+   可到 3–4 GB」的估算不成立；要再小只能换小镜像（whisper / HA），另开话题。
+   重启后 HA 8123=200、`py tools\voice_check.py` 全 ok（详见 `SKILLS.md` S30）
 1. **回复的声音还难听**（用户 2026-12-13 原话「语气有点难听」）：三选一 ——
    ① Edge-TTS 晓晓（最自然，需联网）② Win11 神经语音包（全离线）③ sherpa 本地 MeloTTS（全离线，复用已装依赖）；
    现在跑的是 piper `zh_CN-huayan-medium`，`speak` 开关一行可关
-2. **桌面 `智能家居语音功能清单.txt` 已过期**：软门 0.66→0.72、音乐口令改指 `button.pc_music_*`、
-   唤醒已换 sherpa + 支持连说 + 有语音回复 —— 需要重写
+2. ✅ **桌面 `智能家居语音功能清单.txt`**：2026-12-15 已按「棉花糖 + KWS/连说 + TTS + 新工具」重写
 3. **音箱链路的音乐口令还没实测**：`automations.yaml` 的 02/03/04 帧已改指 `button.pc_music_*`
    （原来指向 unavailable 的 `script.pc_*`），但设备今天离线（4 个实体都 unavailable），上电后要喊一次验证
 4. **可选（平台收尾）**：把主卧灯、衣帽间灯挂到区域（现在靠 `script.voice_light_bedroom_*` 绕开，
    内置「打开主卧灯」仍失败）；HASS.Agent 里启用 `media_player.pc` → 才能「放某首歌 / 现在放什么」
 5. **可选（能力扩展）**：DSH 桥、LLM fallback（听不懂时交给大模型）；
    若远场仍不够，评估 **Porcupine**（中文自定义唤醒词，工业级误唤醒率）
+6. **可选（架构）**：评估 go2rtc Wyoming satellite / openWakeWord 等现成方案，是否替换当前自制 PC 卫星胶水层（2026-12-15 讨论，未开始）
+7. **常用固定短回复缓存**（STT 修好、TTS 语气选定后）：按文本缓存 PCM，只缓存固定短句；状态问答每次不同，不缓存
 
 > 原卡点已关闭（2026-12-13）：① 现场距离贴阈值 —— 加"首尾静音裁剪"后实测 0.466 / 0.478，
 > 低于重录判据 0.58，**无需重录**；② 端到端（21:18）—— `py satellite.py --once` →「小黑小黑」→
@@ -211,3 +240,6 @@ ssl:default [None]`），容器里的 `NO_PROXY` **无效** → `tools\boot_ha.p
 | 2026-12-13 | **P5 场景口令打通**：新增 `custom_sentences/zh-CN/commands.yaml` + `intent_script.yaml`，4 句各回自己的话并执行；修 `scripts.yaml` 电影模式色温 2700→3500（越界会 500 中断，氛围灯不开）。新增 `SKILLS.md` S24 |
 | 2026-12-13 | **P5 唤醒词 + 软门 + 12 个新意图**：唤醒词「小黑小黑」→「小豆豆」（现场 9/10，阈值 0.58）；定位并修掉 `enroll` 把回车键盘声录进模板（S25）；新增软门（0.58–0.66 由 whisper 复核「豆」）；意图扩到 16 个（书房色温/氛围灯/游戏/影音/全屋关/主卧/状态问答/PC 五键）；新增 `SKILLS.md` S25、S26 |
 | 2026-12-13 | **P5 开机常驻**：新增 `tools\pc_voice_supervisor.py`（单实例锁 + 崩溃拉起 3 s 起 30 s 封顶 + `logs\pc-voice.log` UTF-8 轮转 + `--status/--stop`）与 `tools\install_pc_voice_autostart.ps1`（HKCU Run 值 `SmartHome-PCVoice`，写不进回退启动文件夹 `.lnk`，`-StartNow/-Remove`）。实测：22:32 起守护 → satellite 被 `TerminateProcess`（code=9）→ 3 s 后新 pid 恢复；22:33 注册成功后守护以 `pythonw.exe` 起在 `logs\` 落盘。`SKILLS.md` 新增 S27 |
+| 2026-12-14 | **Docker 瘦身收口**：实测 `docker system df -v` 4 镜像全在用、卷 0、build cache 0 → 无物可删；新增 `tools\compact_docker_vhdx.ps1`，`Optimize-VHD -Mode Full` 后 vhdx **9.01→9.00 GB（-0.01）**；重启后 HA 8123=200、`voice_check.py` 全 ok。新增 `SKILLS.md` S30。**PC 语音自启修复**（21:44）：HKCU Run 值由系统 3.14 `pythonw.exe` 改指 venv `pythonw.exe`（回读校验一致） |
+| 2026-12-15 | **PC 语音收口**：唤醒词定「棉花糖」并同步 KWS/config/Whisper prompt；修 prefill 被当命令开始（`WAKE_TIMEOUT` 失效）、说话门限被启动噪声一次锁定（改滚动 20 分位 + 下限 0.004）、`strip_wake` 历史词/短别名过度剥离；新增 `tools\restart_pc_voice.ps1`、`voice_check.py` F 段（Clash/HA/32 灯/只读查询）；`SKILLS` 新增 S31–S33；文档、桌面清单同步，清理 `logs\mic-check*` |
+| 2026-12-15 | **STT 收口 + 清理**：STT 从 Whisper 换 **Qwen3-ASR**（10–24s 回退循环；SenseVoice 领域词错多已否决并清缓存；A 矩阵结果 `logs\stt-matrix.txt`，调 prompt/beam 无效）；修唤醒后停顿被截断（`MIN_COMMAND_SEC=0.35`）；加 `clean_stt_text`（去标点/emoji）+ `shorten_reply`（兜底口播「没听懂」）；删旧 DTW 链路（`kws.py`/`enroll.py`/`templates/`/`negatives/`/软门/config 旧键/`voice_check.py` 离线段）+ 旧 Whisper 缓存约 245MB；Docker 实测 4 容器/4 镜像全在用、无 dangling/卷/build cache；文档同步 |

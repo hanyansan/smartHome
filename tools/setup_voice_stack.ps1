@@ -122,6 +122,5 @@ if (-not $SkipCheck) {
     & py (Join-Path $Repo 'tools\voice_check.py')
 }
 
-Say 'done. Next: switch the engine and restart the daemon when you are ready:'
-Say '  set "wake_engine": "sherpa" in services\pc-voice\config.json'
-Say '  py tools\pc_voice_supervisor.py --stop      (then start it again)'
+Say 'done. (Re)start the PC voice stack with:'
+Say '  powershell -ExecutionPolicy Bypass -File tools\restart_pc_voice.ps1 -SkipWhisper'

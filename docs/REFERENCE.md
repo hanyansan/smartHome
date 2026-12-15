@@ -400,23 +400,25 @@ docker exec homeassistant python -c "import socket; socket.create_connection(('m
 **烧录不依赖底部小开关**（实测它与 BOOT 无关）；运行固件也不实现 VMUP v2 的
 `0x95 复位` / `0x97 进升级`（发了无响应）。
 
-## 12. 语音入口：本地 STT + HA Assist（2026-12-13 建立）
+## 12. 语音入口：本地 STT + HA Assist（2026-12-13 建立，2026-12-15 STT 换 Qwen3-ASR）
 
 | 项 | 值 |
 |---|---|
-| STT 容器 | `whisper`（`rhasspy/wyoming-whisper:latest`），端口 **10300**，模型 **`small-int8`** |
-| 启动参数 | `--model small-int8 --language zh --beam-size 5 --initial-prompt "<家名词表>"`（提示词显著减少「书/输/树」同音错误） |
-| 模型缓存 | `./whisper/data`（不入库）；首次启动下载几百 MB，之后秒级 |
-| HA 集成 | 「Wyoming Protocol」→ Host **`whisper`**、Port `10300` |
+| STT 容器 | `whisper`（`rhasspy/wyoming-whisper:latest`），端口 **10300**，**后端 Qwen3-ASR**，模型 `rhasspy/qwen3-asr-0.6b-onnx-int4-merged` |
+| 启动参数 | `--stt-library qwen3-asr --language zh --initial-prompt "<家名词表>"`（2026-12-15 起；Whisper 的 10–24 s 回退循环、SenseVoice 领域词错多均已否决，见 ROADMAP） |
+| 模型缓存 | `./whisper/data`（不入库）；Qwen3 模型约 785 MB 首次下载；旧 Whisper small-int8 / whisper-tiny 缓存已清理（2026-12-15） |
+| HA 集成 | 「Wyoming Protocol」→ Host **`whisper`**、Port `10300`；STT 实体仍叫 `stt.faster_whisper`（Wyoming 程序名沿用，后端换 Qwen3 后不变） |
 | Assist 管道 | 名称「语音助手」：`language=zh`、`stt_engine=stt.faster_whisper`、`conversation_language=zh-CN`、`prefer_local_intents=true` |
 | 默认管道 | 必须把「语音助手」设为 preferred，否则 Assist 用英文旧管道 |
 | 暴露实体 | Assist 只看"暴露"的实体；默认 0 个。灯要能在语音里用，需暴露 `light` 域 |
 | 文字指令验证 | `POST /api/services/conversation/process?return_response`，body `{"text":"打开书房灯","language":"zh-CN"}` → 回复「书房灯已打开」 |
-| 唤醒词 | **「小豆豆」**（`services\pc-voice\config.json`）。**两套引擎可切**（`wake_engine`）：`dtw` = MFCC + 两端锚定余弦 DTW + 分簇择优，阈值 0.58、模板 5 个；`sherpa` = sherpa-onnx KWS（开放词表，2026-12-13 23:25 现场 6 喊 5 中，三种词条都触发）。细节与实测见 `docs\VOICE_STACK.md` §8 |
-| 软门 | 距离 `0.58 < d ≤ 0.72` 时把这段音频交给 whisper，转出「豆/兜/逗」才唤醒（`config.json` 的 `gate_threshold`，22:56 由 0.66 放宽）。硬门不可行：孤立片段 whisper 只有 6/10 听得出（S25） |
-| 实测准确率 | PC 卫星自然语速 10 次：**9/10**，唤醒距离 **0.379–0.471**；「豆豆」2 音节实测 0.554、漏 1/8，被否。浏览器麦克风 small-int8：「打开书房灯」3 次 2~3 次准 |
+| 唤醒词 | **「棉花糖」**（`services\pc-voice\config.json`，2026-12-15 起）。sherpa-onnx KWS：词表 `services\pc-voice\models\kws\keywords.txt` 一条 `m ián h u ā t áng :2.0 #0.25 @棉花糖`（改词表必须重启守护进程）；`docker-compose.yml` 的 `--initial-prompt` 也带「棉花糖」 |
+| 唤醒后录音 / 声学门限 | 保留 1.0 s 预缓冲供连说；唤醒后最多等 6 s 开口，语音累计 ≥ `MIN_COMMAND_SEC=0.35 s` 才允许用 0.7 s 静音收尾（停一下再说命令也行，2026-12-15），单句最长 5 s；**预缓冲不算命令已开口**。说话门限 = 最近约 6 s 的 30 ms 帧 RMS 的 20 分位 × 3（下限 `SPEECH_RMS_FLOOR=0.004`）；唤醒日志带 `门限` |
+| STT 文本清理 / 失败回复 | 识别后 `clean_stt_text` 去标点/emoji/空白再 `strip_wake`；HA 通用兜底回复口播换 `shorten_reply` →「没听懂」（2026-12-15 实测 0.9 s） |
+| 现场实测（2026-12-15） | STT：暂停 0.69 s、关/开书房灯 0.42/0.39 s、书房灯现在多亮 0.44 s；唤醒后停一下再说命令成功；静音/噪声出「棉花糖。」被剥空；`voice_check.py` F 段：Clash 7897 ok、`light.*` 32 个全部 available、只读查询有正常回复 |
 | 场景口令 | Assist 内置中文意图不认「阅读模式/电影模式/我要睡觉了/放首歌」等 → `custom_sentences/zh-CN/commands.yaml` 注册意图 + `intent_script.yaml` 落到 `script.voice_*` / `button.pc_*`。**热重载**：`conversation.reload` + `intent_script.reload` + `script.reload`；新集成键首次要重启 HA（S24、S26） |
-| 开机常驻 | `tools\pc_voice_supervisor.py`：单实例锁 + 崩溃拉起（3 s 起，连续「起来就退」退避到 30 s 封顶）+ 日志 `logs\pc-voice.log`（UTF-8，超 2 MB 轮转 `.1.log`）。自启 = HKCU Run 值 **`SmartHome-PCVoice`** = `"pythonw.exe" "<repo>\tools\pc_voice_supervisor.py"`。装卸：`powershell -ExecutionPolicy Bypass -File tools\install_pc_voice_autostart.ps1`（`-StartNow` 立刻起、`-Remove` 卸；Run 写不进自动回退**启动文件夹 `.lnk`**）。判在跑看 `py tools\pc_voice_supervisor.py --status`（锁 + 日志尾），**别用进程列表**（沙箱过滤）。常驻期间别再手动跑 `satellite.py`，会双开麦克风 |
+| 开机常驻 | `tools\pc_voice_supervisor.py`：单实例锁 + 崩溃拉起（3 s 起，连续「起来就退」退避到 30 s 封顶）+ 日志 `logs\pc-voice.log`（UTF-8，超 2 MB 轮转 `.1.log`）。自启 = HKCU Run 值 **`SmartHome-PCVoice`** = `"D:\projects\smarthome\services\pc-voice\.venv\Scripts\pythonw.exe" "D:\projects\smarthome\tools\pc_voice_supervisor.py"`（2026-12-14 由系统 3.14 改为 venv，回读校验一致）。装卸：`tools\install_pc_voice_autostart.ps1`（`-StartNow` / `-Remove`）。判在跑看 `py tools\pc_voice_supervisor.py --status`，**别用进程列表**（沙箱过滤）。常驻期间别再手动跑 `satellite.py` 或另开录音（S31） |
+| 自检 / 重启 | `py tools\voice_check.py`：A 端口 / B TTS / C KWS 依赖 / E 配置与日志 / **F 家居链路**（Clash 7897 / HA REST / 32 个 `light.*` / 只读查询「书房灯现在多亮」）；`powershell -ExecutionPolicy Bypass -File tools\restart_pc_voice.ps1`：必要时 boot_ha → 停旧卫星 → compose 有变才重建 whisper → 起卫星 → 自检；只重启卫星用 `-SkipWhisper` |
 
 ### 12.1 口令目录（2026-12-13，23 个意图逐个实测）
 
